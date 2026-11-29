@@ -199,8 +199,22 @@ jobs:
         run: |
           rm -rf toolchain/build/test-results/test
           ./gradlew :toolchain:test --tests '*.NativeLevelE2ETest' --rerun --console=plain
-          grep -q 'tests="1" skipped="0" failures="0" errors="0"' toolchain/build/test-results/test/TEST-*NativeLevelE2ETest.xml \
-            || { echo "NativeLevelE2ETest did not run and pass"; exit 1; }
+          # The opt-in test skips without TOOLCHAIN_NATIVE_E2E, and Gradle reports a skip as success:
+          # read the result XML and require tests >= 1, skipped = 0, failures = 0, errors = 0.
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          files = glob.glob("toolchain/build/test-results/test/*NativeLevelE2ETest*.xml")
+          if not files:
+              sys.exit("NativeLevelE2ETest: no result XML under toolchain/build/test-results/test")
+          n = {"tests": 0, "skipped": 0, "failures": 0, "errors": 0}
+          for f in files:
+              suite = ET.parse(f).getroot()
+              for k in n:
+                  n[k] += int(suite.get(k, "0"))
+          print("NativeLevelE2ETest:", n)
+          if n["tests"] < 1 or n["skipped"] or n["failures"] or n["errors"]:
+              sys.exit("NativeLevelE2ETest did not run and pass (need tests >= 1, skipped = 0, failures = 0, errors = 0)")
+          PY
 
   # toolchain#22, desktop: the packaged app (createDistributable) runs Python with no PYTHONHOME --
   # python-multiplatform's stdlib from python-multiplatform-home/ (its SPEC L-9, #60) plus this
