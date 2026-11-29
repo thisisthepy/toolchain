@@ -332,7 +332,13 @@ read these declarations.
 `pypackpack`: `BackendInterface.create(BackendType.UV)` → `addDependencies(…, workingDir = packageDir)`
 (a real `uv add`). This records the dependencies in the package's `pyproject.toml` and leaves the
 `<package>/.venv` that `compileLevel = "bytecode"` compiles with (§1.6). It does not feed a bundle. An
-empty list or no package directory is a skip, not a failure.
+empty list or no package directory is a skip, not a failure. A platform variant's `buildPython<Variant>` depends on it only
+when the variant's compile level reads that venv, `bytecode`, `mixed` or `native` (they run `compileall` with its
+interpreter); an `instant` variant, the debug default, does not, and a value that is not a level keeps it (its own
+task refuses that value). Decision (a), team lead 2026-11-27, after torchnative's debug build failed on a
+dependency without a host wheel. `ptest/PythonPluginTargetDependenciesTest.kt` (`a variant depends on the host
+install only when its compile level reads the venv`). The host chain's `buildPython` (no platform variant) still
+depends on it.
 
 **Per target: `installPythonDependencies<Set>`.** What reaches a bundle is installed separately,
 once per *dependency set*: a platform variant crossed with a flavor (§1.17). The build type is not
@@ -376,7 +382,8 @@ install directories, `libDirs` and dependencies on an applied plugin),
 `iniconfig` is in the bundle and the zip.
 → *Known limits: without `compileSdk` no `python-version` is passed and uv uses the interpreter it
 finds. `installPythonDependencies` still `uv add`s every source set for the host, so a package with
-no host wheel fails it even if only `androidMain` declares it. `pypackpack`'s `ResourceBundler` drops
+no host wheel fails it even if only `androidMain` declares it; a platform variant runs it only at `bytecode`,
+`mixed` and `native`, so this stops a release build of such a package, not an `instant` debug one. `pypackpack`'s `ResourceBundler` drops
 `.pyd` files and directories named `build`/`dist`, so a Windows extension module does not reach a
 `mingwX64` bundle.*
 
@@ -469,6 +476,20 @@ Hand-off to the platform's packaging step:
   `usage-example`'s task graph `mergeDebugAssets` runs after `stagePythonBundleAndroid`, and the built debug APK
   holds `assets/python/example_py/__init__.py` and `assets/python/iniconfig/__init__.py` (toolchain 1.0 scope,
   owner 2026-11-21: no scope cuts).
+- Android asset directories starting with `_` (#166; Decision (a), team lead 2026-11-27). AGP's default
+  `ignoreAssetsPatterns` (`!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~`, sdk-common's
+  `PatternBasedFileFilter`, AGP 8.5) has `<dir>_*`, so `merge*Assets` dropped every staged Python directory whose
+  name starts with `_` (torch's `_dynamo`, numpy's `_core`) and the app failed with "No module named". When the
+  plugin stages an Android payload (an Android application or library plugin is applied), it removes that one
+  entry from `android.androidResources.ignoreAssetsPatterns` once the app's DSL is final
+  (`androidComponents.finalizeDsl`, reflectively). Every other pattern stays, the app's own included, and an app that
+  set none gets AGP's default without that entry. It logs one line naming the removed entry and why. **Side effect:**
+  AGP applies the patterns to the whole app, so the app's own non-Python asset directories starting with `_` are
+  packaged too. A missing surface is a warning naming the consequence. `ptest/PythonPluginAndroidAssetsPatternTest.kt`
+  (real AGP: `mergeDebugAssets` and `mergeReleaseAssets` apply AGP's defaults without `<dir>_*`; an app's own patterns
+  keep their order and lose only that entry). android-e2e checks the debug APK holds
+  `assets/python/example_py/_private/__init__.py` (a fixture package in `usage-example`). Run locally (2026-11-27):
+  without the change that file is missing from the APK, with it the file is there. **implemented**.
 - Android native runtime libraries (#155; Decision 20 (a), approved by the leader 2026-11-25): an
   extension the cross build compiles with C++ needs `libc++_shared.so`, and neither a wheel nor the Android
   CPython ships it. `stagePythonAndroidRuntimeLibraries` (group `python`) runs after
@@ -501,7 +522,9 @@ Hand-off to the platform's packaging step:
   python-multiplatform: the guide's staging page has the safe phase snippet (capture, parse, check
   the directory, then `rsync --delete`); the repository no longer ships it as a script (#62).
   **partial**: `xcodePayloadLine`, `ptest/bundle/StagePythonBundleIosForXcodeTaskTest.kt`,
-  `ptest/bundle/StagePythonPayloadScriptTest.kt`. Not tested: an actual Xcode build.
+  `ptest/bundle/StagePythonPayloadScriptTest.kt`; the actual Xcode build is ios-e2e's (`test-ios.yml`: `xcodebuild`
+  runs `install-python-phase.sh`, then checks the `.app` holds `python/example_py`, `python/iniconfig`,
+  `python-multiplatform-home/lib` and `Python.framework`, and runs it on a simulator). Not tested: a device build.
 - Putting the staged `python/` on `sys.path` at run time is `python-multiplatform`'s side.
 
 ### 1.14 Hot reload: `hotReloadPython`
@@ -509,17 +532,44 @@ Hand-off to the platform's packaging step:
 validated when any build type sets `enableHotReload = true`: `serverHost` must be non-blank, and
 `keyStore` and `autoGenerate` are mutually exclusive.
 
-**Hot reload does not work yet (toolchain#103).** With hot reload enabled, `hotReloadPython` fails, saying
-so and why: it used to `adb push` every `.py` to `/data/local/tmp/<fileName>/python/…` and send
-`adb shell am broadcast -a org.thisisthepy.python.RELOAD_PYTHON`, but python-multiplatform has no receiver
-for that broadcast, so the push looked like a working hot reload while the app never changed. Disabled, the
-task prints how to enable it. `ptest/PythonPluginHotReloadTest.kt` (the validation; the enabled task fails
-naming the reason and runs no `adb`; the disabled task only prints its guide).
+**Hot reload goes over the live channel (toolchain#150 M2; `docs/design/live-connection.md` §4 and M2).**
+`hotReloadPython` sends changed Python files to the running debug app's dev agent with its `push` request; the
+agent writes them into its overlay and re-imports the modules among them. It replaces the old `adb push` of every
+`.py` to `/data/local/tmp/<fileName>/python/…` plus an `am broadcast` of `org.thisisthepy.python.RELOAD_PYTHON`,
+which python-multiplatform never received (#103); that path and `hotreload/WatchAndPush.kt` are removed, and no
+`adb push` runs. With hot reload enabled:
 
-**Status: planned**: a live connection to the running app on desktop, Android and iOS replaces it
-(`docs/design/live-connection.md`: M1 desktop, M2 Android, where this task moves onto the channel).
-`plugin/hotreload/WatchAndPush.kt`'s `adb` command builder and desktop copy helper are tested but unused;
-they go with M2.
+- the destination is `-Ppython.hotReloadTarget=<name>`, the name of a connection file under
+  `build/pythonDevAgent/` (`android`, `ios`, or a desktop run task such as `run`); without it, `android` when the
+  project stages Android, else `run`. `android` and `ios` push the Android and iOS stagings, any other name the
+  desktop staging. The task depends on that staging (so what is pushed is what a fresh build would carry, with
+  pypackpack deciding the payload), and `android` also on `connectPythonAndroid`. A missing connection file fails
+  naming it and the task that writes it;
+- the files are the staged payload's `.py` files (`python/`, paths relative to it, UTF-8). Only those whose
+  SHA-256 differs from the app's copy are pushed (Decision (b), team lead 2026-11-27). The app's copy is read once
+  per running app with one `execute` that hashes, for each staged path, the first match on the app's `sys.path`
+  (the overlay comes first), prints them as JSON and leaves no name in `__main__`. The result is cached in
+  `build/pythonDevAgent/<name>.digest.json` keyed by the port, a SHA-256 of the token (never the token) and the
+  agent's `pid` from `hello`, and each push updates it; another `pid` (the app restarted) or token reads it again.
+  A dependency the app already has is therefore never pushed, and an edited app file is;
+- nothing to push prints that and sends no `push`. A `push` whose `done` is not `ok` fails with the agent's
+  `ename` and `evalue`; the modules it re-imported are printed (`reloaded`). A staging without `.py` files (a
+  `bytecode` or `native` build level) fails saying hot reload needs source;
+- watch mode is Gradle's own: `./gradlew hotReloadPython --continuous` re-runs it when a source changes.
+
+Disabled, the task prints how to enable it. `ptest/PythonPluginHotReloadTest.kt` (the validation; the disabled
+task only prints its guide; with an agent stand-in: the first run reads the app's digest once and pushes only the
+edited app file, not an unchanged dependency; a second run uses the cache and pushes only the next edit; nothing
+changed sends no push; a restarted app is read again; a missing connection file fails naming it; a refused push
+fails), `ptest/hotreload/HotReloadPlanTest.kt` (the comparison). `.github/scripts/live/hot_reload_check.sh`, run by
+android-e2e's `m2_android.sh`, ios-e2e's `m3_ios.sh` and desktop-e2e (against the packaged app, whose connection
+file it writes as `build/pythonDevAgent/e2e.json`, so `-Ppython.hotReloadTarget=e2e` pushes the desktop staging), edits a module of the installed app, runs `hotReloadPython`
+and checks the running app sees the change, then that a second run pushes nothing. Run locally (2026-11-27) with
+python-multiplatform's develop on one arm64 emulator (API 36), on an iOS 26.5 simulator and against the packaged
+macOS app: each read the digest of
+the 5 staged `.py` files once, pushed and re-imported only the edited module, read the new value back, and pushed
+nothing the second time. With `hotReloadPushPlan` mutated to push every staged file, the desktop check fails
+(all 5 files pushed). **Status: partial** until those checks are green in CI.
 
 **The dev agent's launch (toolchain#105).** The active Python build type's `enableHotReload` (the example build
 file's `debug`) is the build-time switch for python-multiplatform's dev agent (its SPEC L-12). With it:
@@ -531,14 +581,37 @@ file's `debug`) is the build-time switch for python-multiplatform's dev agent (i
 - the desktop run tasks (Compose's `run`, a JVM target's `<target>Run`) get, before each run, a free loopback
   port and a 32-byte random token (43 URL-safe characters, python-multiplatform's minimum). They are passed
   as `PYTHON_MULTIPLATFORM_DEV_AGENT=port=<n>;token=<t>` and written to `build/pythonDevAgent/<task>.json`
-  (`{"host", "port", "token"}`, owner-only on POSIX) for the laptop side to read.
+  (`{"host", "port", "token"}`, owner-only on POSIX) for the laptop side to read;
+- the Android and iOS stagings write the request into the marker instead (`port=<n>;token=<t>`, the
+  variable's form), because the OS launches a mobile app and passes it no variable (#150 M2 and M3; Decision 15
+  (a), team lead 2026-11-25). The port and token are made once and kept in `build/pythonDevAgent/android.json`
+  and `ios.json` (an `@OutputFile` of the stage task): the installed app holds them until it is reinstalled, so
+  a rebuild does not change them, and deleting the file (or `clean`) makes a new pair. The token is fixed per
+  build directory rather than per launch; the agent listens on loopback only and only in a debug build. The
+  desktop marker stays empty;
+- `connectPythonAndroid` runs `adb forward tcp:<n> tcp:<n>` for `android.json`'s port, after which `tcl connect`
+  and the proxy kernel take `android.json` as they take `run.json` on desktop. `adb` is `platform-tools/adb`
+  under `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `local.properties`' `sdk.dir`, else `adb` on `PATH`
+  (`ANDROID_SERIAL` picks the device). A missing connection file fails naming it, before `adb` runs. The iOS
+  simulator shares the laptop's loopback, so `ios.json` needs no forward.
+- the AGP variants whose build type is that active build type merge `build/pythonStaging/androidDevAgent/AndroidManifest.xml`,
+  which declares `android.permission.INTERNET` and nothing else (#162; Decision (a), team lead 2026-11-27). Android
+  refuses a socket, even on loopback, to an app without it, so the agent would fail with `[Errno 1] Operation not
+  permitted`. python-multiplatform's AAR serves debug and release alike and cannot declare a debug-only permission.
+  Other variants (a release) get nothing from the plugin, and an app that declares INTERNET itself still merges to
+  one entry. It goes through `androidComponents.onVariants` and `sources.manifests.addStaticManifestFile` (AGP 8.3+),
+  reflectively, and a missing surface is a warning naming the consequence.
 
 `ptest/devagent/DevAgentLaunchTest.kt` (the switch, the token, the variable's form, the connection file's
-permissions), `ptest/bundle/StagePythonBundleTaskTest.kt` (the marker staged only when asked for, and removed by
-a later staging without it), `ptest/PythonPluginDevAgentTest.kt` (a hot-reload build marks every destination
-and its `run` starts an agent; a release build does neither). **Status: partial**: nothing on the laptop reads
-the connection file yet (`tcl connect`, the proxy kernel), a packaged desktop app or an Android or iOS launch
-gets no variable (M2, M3), and no CI job starts an app and connects.
+permissions, a mobile launch kept across calls and replaced when invalid, the `adb` command and its lookup,
+`connectPythonAndroid`'s forward and refusals), `ptest/bundle/StagePythonBundleTaskTest.kt` (the marker staged
+only when asked for, removed by a later staging without it, and carrying a request), `ptest/PythonPluginDevAgentTest.kt`
+(a hot-reload build marks every destination, its `run` starts an agent, its Android and iOS stagings carry a
+request matching their connection file and `connectPythonAndroid` reads Android's; a release build does none of
+it), `ptest/PythonPluginDevAgentManifestTest.kt` (with the real AGP: the debug variant of a hot-reload build merges
+the INTERNET manifest and release does not, a build type without hot reload adds it nowhere, and AGP's manifest
+merger merges it into an app that already declares INTERNET, leaving one). android-e2e checks usage-example's merged
+debug manifest has INTERNET and its release manifest has none. **Status: partial**: a packaged desktop app gets no variable, and ios-e2e's iOS check (M3, `m3_ios.sh`) is not yet green in CI. Android is checked by android-e2e (run 45875836347, 2026-11-27), with python-multiplatform L-12 reading the marker (its #544, in its develop).
 
 ### 1.15 Code push: `codePushPython`
 `packaging { codePush { serverHost; cert; uploadConfig { forceUpload; login { id; password } } } }`
@@ -553,13 +626,14 @@ upload client exists.
 as §1.9 describes; `false` forwards none, from every bundle task. A build type's `excludeMetaclass`
 (§1.7) also drops them, for that build type only.
 
-**`compose`** (default `false`): `true` wires the Compose wrapper in two halves. Neither artifact is
-published to a remote yet, so their locations come from Gradle project properties (`gradle.properties`
+**`compose`** (default `false`): `true` wires the Compose wrapper in two halves. The Python half has
+only pre-releases on PyPI (`pythonx-compose` 0.1.0a1 to 0.1.0a3, checked 2026-11-27) and the Kotlin half
+is not on a remote yet, so their locations come from Gradle project properties (`gradle.properties`
 or `-P`) with no default:
 
 | Property | Value | Effect |
 |---|---|---|
-| `python.compose.pythonxCompose` | a pip requirement naming `pythonx-compose` (`pythonx-compose==0.1.0`), or an existing directory of wheels (absolute, relative to the project directory, or a `file:` URI) | The requirement (or `pythonx-compose` for a directory) is appended to `installPythonDependencies`' list and to every per-target list (§1.10). A directory is appended to the `find-links` option `pip { repositories { local } }` produces, comma-separated after it (uv splits `--find-links` on commas). |
+| `python.compose.pythonxCompose` | a pip requirement naming `pythonx-compose` (`pythonx-compose==0.1.0a3`, the example the messages give: `PYTHONX_COMPOSE_EXAMPLE`), or an existing directory of wheels (absolute, relative to the project directory, or a `file:` URI) | The requirement (or `pythonx-compose` for a directory) is appended to `installPythonDependencies`' list and to every per-target list (§1.10). A directory is appended to the `find-links` option `pip { repositories { local } }` produces, comma-separated after it (uv splits `--find-links` on commas). |
 | `python.compose.kotlinModule` | a Maven coordinate `group:artifact:version` of `python-multiplatform-compose` | Added to Kotlin Multiplatform `commonMain`'s `implementation` when `org.jetbrains.kotlin.multiplatform` is applied. |
 
 Failures, each naming the property and what it is for:
@@ -575,8 +649,10 @@ Failures, each naming the property and what it is for:
 **Status: implemented**. `resolveBundledMetaDirs`, `resolveComposePythonInstall`,
 `mergeComposeFindLinks`, `resolveComposeKotlinDependency` in `plugin/BuildFeatures.kt`;
 `ptest/BuildFeaturesTest.kt`, `ptest/PythonPluginBuildFeaturesTest.kt` (task wiring on a ProjectBuilder
-project, the Kotlin dependency with `org.jetbrains.kotlin.multiplatform` applied). Installing a real
-`pythonx-compose` is not exercised: the package is not published.
+project, the Kotlin dependency with `org.jetbrains.kotlin.multiplatform` applied). The Python half's
+install with real `uv` from PyPI: `InstallDependenciesTaskTest` (`compose installs the PyPI
+pythonx-compose the plugin names as its example`). The Kotlin half is not exercised with a real
+artifact: `python-multiplatform-compose` is not on a remote.
 
 ### 1.17 `projectFlavors { }`
 `projectFlavors { create("free"); create("paid") }`, AGP-style (decided 2026-10-03; the example
@@ -647,6 +723,14 @@ bundled. Every `buildPython<Variant><BuildType>` and the single host `buildPytho
 - **Stubs.** The plugin creates a resolvable configuration `typedpythonStubs`; its files are
   `@InputFiles` and each is passed as `--search-path`, in order. With nothing in it, the check runs
   without stubs and logs that once.
+- **The app's dependencies.** Each dependency set's target install, `build/pythonDeps/<set>` (`host` without a
+  platform variant, else one per platform variant and flavor, §1.10), is passed as `--search-path` after the stubs,
+  so a stub still wins (Decision (i), team lead 2026-11-27). The gate's own venv holds none of the app's
+  dependencies, and a target-only one (torchnative's `torch`, `transformers`, `torchnative`, Android cp315t) cannot
+  be installed there, so an import of one was reported as a missing import. Only `.py` and `.pyi` are read, and
+  only they are inputs of the check, so an extension module neither resolves nor re-runs it. The check depends on
+  those install tasks. `TypedpythonCheckTaskTest` (`a dependency installed for the target is resolved through its
+  install directory`, red before: "Cannot find module `iniconfig`").
 - **Result.** Exit 0 passes and prints any `WARNING` lines. Exit 1 with diagnostics fails the build
   with them. Exit 2 (or exit 1 with no diagnostic line, which is how an uncaught exception in the
   gate exits) fails the build with the tool's own output. A passing run writes
@@ -662,12 +746,17 @@ instead of being fetched; `metaDirs`/`libDirs` are not checked),
 `ptest/typedpython/TypedpythonGateTest.kt` (coordinates, manifest, hash-pinned requirements, pyrefly's
 wheel for the host), `ptest/typedpython/TypedpythonGateArtifactTest.kt` (TestKit with the real gate zip
 from `~/.m2`: installed and run without a wheel directory; a missing artifact is a skip; a tampered
-pyrefly hash fails the task. Skipped without the zip, as on CI unless python-multiplatform-ksp was
-published to `mavenLocal`),
+pyrefly hash fails the task. Skipped without the zip locally),
 `ptest/typedpython/TypedpythonDecisionsTest.kt` (source selection, import root, `--no-index`
 commands, skip warning, mode, exit-code interpretation). The TestKit tests in
 `TypedpythonCheckTaskTest` need `-Ptypedpython.wheelDir=<dir>` (holding the `typedpython` and
-`pyrefly` wheels) and `uv`; without it they are **skipped** with that reason, as on CI.
+`pyrefly` wheels) and `uv`; without it they are **skipped** with that reason when run locally. Under CI
+(`CI=true`) a missing wheel directory or gate zip fails these tests instead (`ptest/typedpython/GatePrecondition.kt`;
+team lead 2026-11-27: a gate test CI skips never ran). test.yml's `toolchain` job publishes python-multiplatform-ksp to
+`mavenLocal` and runs `.github/scripts/typedpython/gate_wheels.py`, which takes the typedpython wheel from the gate zip
+at `DEFAULT_TYPEDPYTHON_GATE` and the manifest's pyrefly wheel for the runner from PyPI (each checked against the
+manifest's SHA-256), and passes the directory as `-Ptypedpython.wheelDir`. Before this, develop under `CI=true` skipped
+the 10 `TypedpythonCheckTaskTest` tests (and the gate-zip test on CI).
 Not covered by a test here: exit 2 end to end (only `interpretTypedpythonResult`), and the install
 in a *consumer's* classpath: `withPluginClasspath()` bypasses the Kotlin DSL's `kotlin-stdlib` pin;
 that was verified by building usage-example's `buildPython`.
@@ -773,7 +862,7 @@ message on stderr for a missing argument, an unknown command or a failed install
 prints `Usage: tcl install <package>`.
 
 **Status: implemented**. `tcl/Cli.kt`, `tcl/Installer.kt`; `tcl/CliArgsTest.kt`,
-`tcl/InstallerTest.kt` (needs `uv` and network). Run with `./gradlew :toolchain:runTcl --args="install <pkg>"`.
+`tcl/InstallerTest.kt` (needs `uv` and network). Run from your project with `<toolchain>/gradlew -p <toolchain> :toolchain:runTcl --args="install <pkg>"`: runTcl runs in the caller's directory (`-Ptcl.dir`, else the shell's `PWD`, else Gradle's start directory) and every time it is asked for. It used to run in this repository's root, where tcl found toolchain-lite's own `pyproject.toml` and `uv add`ed the package to it. Checked by hand (2026-11-27): from a user repository the package lands there and toolchain's pyproject.toml is unchanged.
 
 ### 2.2 `tcl --help` and `tcl --version`
 `--help` (or `-h`) prints the usage line on stdout and exits 0. `--version` prints `tcl <version>`
@@ -848,7 +937,20 @@ or python-multiplatform's extracted `python-multiplatform-payload/<sha256>` copy
 and completion. Run locally on macOS against the packaged app (2026-11-25): 6/6. Without the agent the kernel cannot start and
 the step fails. Not yet: the design's window scenarios (state `getValue`/`setValue`, re-declaring the root, reading
 back what was typed). They need pythonx-compose in `usage-example`, which leaves `compose = true` out until
-pythonx-compose is published (§1.16). M2 (Android) and M3 (iOS simulator) follow.
+both halves are on a remote (§1.16; the Kotlin half is not). M2 (Android): the launch half is in §1.14 (the marker's request,
+`connectPythonAndroid`). Its end-to-end check is the `android-e2e` emulator step's `.github/scripts/live/m2_android.sh`:
+the debug APK's marker carries a request, `connectPythonAndroid` forwards the port, and `m1_scenarios.py --android`
+runs the same scenarios on the device (plus `sys.platform == 'android'`). usage-example's `MainActivity` initialises
+Python at start, as its desktop `main` does. It needs python-multiplatform L-12 to read the marker when the variable
+is unset (its #544) and the debug APK's INTERNET (§1.14, #162). Run locally on one arm64 emulator (API 36) with
+#544 (2026-11-27): 7/7. Without #544 the agent never answers; with #544 and without INTERNET it fails with
+`[Errno 1] Operation not permitted`. Green in CI with #544 in python-multiplatform's develop (run 45875836347, 2026-11-27). M3 (iOS
+simulator): ios-e2e's `.github/scripts/live/m3_ios.sh`, after the smoke check, checks the `.app`'s marker carries a
+request, launches the app, and runs `m1_scenarios.py --ios` against `build/pythonDevAgent/ios.json` as it is (the
+simulator shares the Mac's loopback, so no forward), plus `sys.platform == 'ios'`, then the hot-reload check.
+usage-example's iOS `MainViewController` initialises Python at start, as `MainActivity` does. Run locally on an iOS 26.5
+simulator (2026-11-27): 7/7 and the hot-reload check; built without that start-up initialisation the agent never
+answers and the script fails. Not yet green in CI.
 
 ---
 
@@ -857,12 +959,12 @@ pythonx-compose is published (§1.16). M2 (Android) and M3 (iOS simulator) follo
 These exist in the code but are not asked for by the example build file or the issues.
 
 1. **`python { localLibraryPath = "…" }`**: not in the example build file, which uses
-   `sourceSets { commonMain { srcDirs(…) } }`. It overrides `srcDirs` and is the only source root
-   hot reload reads. `usage-example` depends on it.
+   `sourceSets { commonMain { srcDirs(…) } }`. It overrides `srcDirs`. `usage-example` depends on it.
 2. **`-Ppython.buildType=<name>`**: a project property choosing the active build type when no
    platform variant is declared. The example build file says nothing about selecting a build type.
-3. **Hot reload over `adb push` + broadcast.** The example describes an HTTPS `serverHost` with a
-   certificate; the implemented transport is Android-only `adb`.
+3. **`hotReload { serverHost; cert }`.** The example describes an HTTPS `serverHost` with a certificate;
+   they are validated, but the live channel (§1.14) is loopback and reads neither. The design maps them onto
+   the iOS-device and remote cases (`docs/design/live-connection.md`, M4 and M5).
 4. **Unreferenced code**: `PythonMultiplatformPlugin.kt` (a second `Plugin` that is not registered
    in `gradlePlugin { }`), `dependency/reslover.kt`, `dependency/lang/kotlin/decompileKotlinMeta.kt`
    (a `main()` generating Python from Kotlin metadata, related to `buildFeatures.metaclass` but not
