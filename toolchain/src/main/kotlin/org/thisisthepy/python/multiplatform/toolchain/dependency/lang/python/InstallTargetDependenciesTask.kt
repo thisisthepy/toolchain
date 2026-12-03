@@ -14,6 +14,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.thisisthepy.python.multiplatform.packpack.dependency.backend.BackendType
 import org.thisisthepy.python.multiplatform.packpack.dependency.backend.CrossTargetInstaller
+import org.thisisthepy.python.multiplatform.toolchain.jitCrossInstaller
 import java.io.File
 import org.thisisthepy.python.multiplatform.packpack.dependency.backend.BackendInterface as DependencyBackend
 
@@ -84,6 +85,11 @@ open class InstallTargetDependenciesTask : DefaultTask() {
     val jitRecipeFiles: List<File>
         get() = jitRecipeDirs.orEmpty()
 
+    /** The NDK the jit cross build uses (`resolveAndroidNdk`, #181), an input so a different NDK re-installs. */
+    @get:Input
+    @get:Optional
+    var ndkPath: String? = null
+
     /** Where the cross build environment and the wheels it built live (`build/pythonCross`). */
     @get:Internal
     lateinit var crossDir: File
@@ -99,7 +105,7 @@ open class InstallTargetDependenciesTask : DefaultTask() {
 
         val output = installDependenciesForTarget(
             requirements, pythonPlatform, installDir, temporaryDir, installArguments,
-            jit = jitRecipeDirs?.let { JitBuild(it, crossDir) },
+            jit = jitRecipeDirs?.let { JitBuild(it, crossDir, ndkPath?.let(::File)) },
         )
         if (requirements.isEmpty()) {
             logger.lifecycle("No Python dependencies for $pythonPlatform; $installDir is left empty.")
@@ -139,7 +145,7 @@ fun installDependenciesForTarget(
     requirementsDir: File,
     extraArgs: Map<String, String> = emptyMap(),
     jit: JitBuild? = null,
-    crossInstaller: CrossTargetInstaller = CrossTargetInstaller(),
+    crossInstaller: CrossTargetInstaller = jitCrossInstaller(jit?.ndkRoot),
 ): String {
     require(!requirementsDir.canonicalPath.startsWith(installDir.canonicalPath + File.separator) &&
         requirementsDir.canonicalFile != installDir.canonicalFile) {
@@ -188,4 +194,6 @@ fun installDependenciesForTarget(
 data class JitBuild(
     val recipeDirs: List<File>,
     val crossDir: File,
+    /** The NDK the cross build compiles with (#181); `null` keeps pypackpack's own lookup. */
+    val ndkRoot: File? = null,
 )
