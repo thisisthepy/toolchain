@@ -41,6 +41,7 @@ open class InstallDependenciesTask : DefaultTask() {
     // property does not participate in up-to-date checking.
     @get:Internal
     var dependenciesList: List<String> = emptyList()
+        set(value) { field = ArrayList(value) }
 
     /**
      * The `integration(...)` subset of [dependenciesList] (which holds them too, installed like
@@ -49,6 +50,7 @@ open class InstallDependenciesTask : DefaultTask() {
      */
     @get:Internal
     var integrationsList: List<String> = emptyList()
+        set(value) { field = ArrayList(value) }
 
     /**
      * The `pypackpack` package directory dependencies are added to: must already contain a
@@ -61,6 +63,7 @@ open class InstallDependenciesTask : DefaultTask() {
     /** `uv add` options from `defaultConfig { pip { … } }` ([resolvePipSettings]). */
     @get:Input
     var pipArguments: Map<String, String> = emptyMap()
+        set(value) { field = LinkedHashMap(value) }
 
     /** Why the pip settings cannot be honoured; fails this task only when it has something to install. */
     @get:Input

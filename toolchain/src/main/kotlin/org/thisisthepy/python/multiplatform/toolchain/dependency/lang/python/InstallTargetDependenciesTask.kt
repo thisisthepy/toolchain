@@ -40,6 +40,7 @@ open class InstallTargetDependenciesTask : DefaultTask() {
     /** Requirements in PEP 508 form, from `collectTargetDependencies` (plus compose's `pythonx-compose`). */
     @get:Input
     var requirements: List<String> = emptyList()
+        set(value) { field = ArrayList(value) }
 
     /** The `--python-platform` value: the variant's canonical `pypackpack` triple, or the host's. */
     @get:Input
@@ -48,6 +49,7 @@ open class InstallTargetDependenciesTask : DefaultTask() {
     /** `uv pip install` options from `targetInstallArguments`: pip repositories, `python-version`, `only-binary`. */
     @get:Input
     var installArguments: Map<String, String> = emptyMap()
+        set(value) { field = LinkedHashMap(value) }
 
     /**
      * A reason this set cannot be installed whatever it holds (a compose rejection, dependencies in a
@@ -72,6 +74,7 @@ open class InstallTargetDependenciesTask : DefaultTask() {
      */
     @get:Internal
     var jitRecipeDirs: List<File>? = null
+        set(value) { field = value?.let(::ArrayList) }
 
     /** Whether `jit` is declared: it changes how the set is installed. */
     @get:Input
