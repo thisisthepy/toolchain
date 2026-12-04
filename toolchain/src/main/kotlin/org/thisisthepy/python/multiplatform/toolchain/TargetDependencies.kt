@@ -120,8 +120,7 @@ fun targetInstallArguments(
     compileSdk: PythonVersion?,
     pipArguments: Map<String, String>,
 ): Map<String, String> =
-    buildMap {
-        putAll(pipArguments)
+    LinkedHashMap(pipArguments).apply {
         compileSdk?.let { put("python-version", "${it.major}.${it.minor}") }
         compileSdk?.takeIf { it.freeThreaded }?.let { put("python", "${it.major}.${it.minor}t") }
         put("only-binary", ":all:")
