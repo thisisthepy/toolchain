@@ -214,6 +214,8 @@ class PythonPluginTargetDependenciesTest {
                 "getRequirements", "getPythonPlatform", "getInstallArguments", "getRejection", "getPipRejection", "getInstallDir",
                 // pip { jit { localRecipes } } (#152): the switch and the recipe files are inputs, the directories internal.
                 "getJit", "getJitRecipeDirs", "getJitRecipeFiles", "getCrossDir",
+                // The NDK the jit cross build uses (#181), an input.
+                "getNdkPath",
             ),
             getters.map { it.name }.toSet(),
         )

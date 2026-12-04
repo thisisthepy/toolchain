@@ -103,6 +103,7 @@ abstract class TypedpythonCheckTask : DefaultTask() {
      */
     @get:Internal
     var targetSearchPaths: List<File> = emptyList()
+        set(value) { field = ArrayList(value) }
 
     /** The `.py` and `.pyi` files under [targetSearchPaths]: a changed library re-runs the check, an extension does not. */
     @get:InputFiles

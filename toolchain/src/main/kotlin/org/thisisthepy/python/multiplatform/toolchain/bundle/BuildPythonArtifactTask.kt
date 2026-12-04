@@ -148,6 +148,7 @@ open class BuildPythonArtifactTask : DefaultTask() {
      */
     @get:Internal
     var metaDirs: List<File> = emptyList()
+        set(value) { field = ArrayList(value) }
 
     /**
      * `python { sourceSets { commonMain { libDirs(...) } } }`, resolved by
@@ -156,6 +157,7 @@ open class BuildPythonArtifactTask : DefaultTask() {
      */
     @get:Internal
     var libDirs: List<File> = emptyList()
+        set(value) { field = ArrayList(value) }
 
     /**
      * Why `compileSdk` disagrees with python-multiplatform's `pythonVersion`, the interpreter and
