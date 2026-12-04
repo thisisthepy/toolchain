@@ -12,7 +12,6 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.thisisthepy.python.multiplatform.packpack.bundle.AndroidRuntimeLibrary
-import org.thisisthepy.python.multiplatform.packpack.bundle.androidNdkRoot
 import org.thisisthepy.python.multiplatform.packpack.bundle.androidRuntimeLibraries
 import org.thisisthepy.python.multiplatform.toolchain.deleteWithoutFollowingLinks
 import java.io.File
@@ -34,8 +33,8 @@ fun androidRuntimeLibrariesRoot(buildDir: File): File =
  * jniLibs when any staged `.so` needs it, from the same NDK the wheels were built with. An extension the
  * cross build compiles with C++ needs it and nothing else ships it (on a Galaxy Z Flip4 the loader took an
  * old `/vendor/lib64` copy and failed). Which libraries, and the NDK they come from, are pypackpack's
- * `androidRuntimeLibraries` and `androidNdkRoot` (pypackpack#172), which find the NDK the way its cross
- * build does.
+ * `androidRuntimeLibraries` (pypackpack#172); the NDK is [ndkPath], the one the jit cross build uses
+ * (`resolveAndroidNdk`, #181).
  */
 abstract class StageAndroidRuntimeLibrariesTask : DefaultTask() {
     /** The staged Android payload (`<buildDir>/pythonStaging/android/python`). */
@@ -55,15 +54,14 @@ abstract class StageAndroidRuntimeLibrariesTask : DefaultTask() {
     /** The NDK the libraries are copied from, an input so a different NDK re-stages. */
     @get:Input
     @get:Optional
-    val ndkPath: String?
-        get() = androidNdkRoot()?.path
+    var ndkPath: String? = null
 
     @get:OutputDirectory
     var destinationDir: File = File("unset")
 
     @TaskAction
     fun stage() {
-        val staged = stageAndroidRuntimeLibraries(payloadDir, target, destinationDir, androidNdkRoot())
+        val staged = stageAndroidRuntimeLibraries(payloadDir, target, destinationDir, ndkPath?.let(::File))
         staged.forEach { library ->
             logger.lifecycle(
                 "Packaged ${library.name} (${library.abi}) from ${library.source}, needed by ${library.neededBy.joinToString(", ")}",

@@ -497,9 +497,8 @@ Hand-off to the platform's packaging step:
   - It clears `build/pythonStaging/androidJniLibs/`.
   - For each NDK runtime library that a staged `.so` needs and the payload does not carry, it copies the
     NDK's copy into `androidJniLibs/<abi>/` (`arm64-v8a`, `x86_64`). pypackpack's `androidRuntimeLibraries`
-    (pypackpack#172) decides which libraries, and its `androidNdkRoot` finds the NDK the way the cross build
-    does: `ANDROID_NDK_HOME`, else the newest `ANDROID_HOME/ndk/<version>`. So the copy comes from the NDK the
-    jit-built wheels were linked against.
+    (pypackpack#172) decides which libraries. The NDK is the one the jit cross build uses (see the NDK lookup
+    item below), so the copy comes from the NDK the jit-built wheels were linked against.
   - A needed library with no NDK found fails the build. The message names the library and the `.so` that
     needs it.
   - The directory is added to `android.sourceSets.main.jniLibs` (reflectively), and `merge*JniLibFolders`
@@ -510,6 +509,15 @@ Hand-off to the platform's packaging step:
   nothing, and an earlier copy removed; no NDK: the build fails) and `ptest/PythonPluginAttachmentTest.kt`
   (the root is a `main` jniLibs source directory and the task runs after `stagePythonBundleAndroid`).
   Not tested here: a device load. torchnative's example checks that on its Galaxy Z Flip4.
+- Android NDK lookup (#181): the jit cross build (`pip { jit { } }`, its Meson cross files) and
+  `stagePythonAndroidRuntimeLibraries` use the same NDK, found even when the Gradle daemon or IDE has no NDK
+  variable, in this order: `ANDROID_NDK_HOME`, else `ANDROID_NDK_ROOT`; else the newest `ndk/<version>` of the SDK
+  named by `ANDROID_HOME` or `ANDROID_SDK_ROOT`; else of `sdk.dir` in the root project's `local.properties`.
+  `resolveAndroidNdk` fills in those variables and calls pypackpack's `CargoEnvironment.locateNdk`; the result is
+  each task's `ndkPath` input, so a different NDK re-runs them. No NDK anywhere leaves `ndkPath` unset, and a build
+  that needs one fails as before. **implemented**: `plugin/AndroidNdk.kt`; `ptest/AndroidNdkTest.kt` (local.properties
+  alone gives its newest NDK; the NDK variables win over the SDK; the SDK variable wins over local.properties; none
+  gives null; the jit `NDK` returns the resolved root; both tasks carry `ndkPath`).
 - iOS: toolchain stages and exposes the path; python-multiplatform (#59) owns the Xcode build phase
   that attaches it. `stagePythonBundleIosForXcode` (group `python`) depends on `stagePythonBundleIos`
   and prints exactly one line `PYTHON_PAYLOAD_DIR=<absolute path>` (stdout, visible under `--quiet`).

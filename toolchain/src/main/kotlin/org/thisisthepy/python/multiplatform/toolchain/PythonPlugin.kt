@@ -384,6 +384,7 @@ class PythonPlugin : Plugin<Project> {
                     installDir = targetDependenciesDir(projectBuildDir, dependencySet)
                     jitRecipeDirs = pip.jitRecipeDirs
                     crossDir = File(projectBuildDir, CROSS_BUILD_DIRECTORY)
+                    ndkPath = resolveAndroidNdk(System.getenv(), readAndroidSdkDir(project.rootDir))?.path
                     // No package means no bundle reads this directory (`BuildPythonArtifactTask` skips
                     // too), so nothing is downloaded for it.
                     onlyIf { hasPackage }
@@ -785,6 +786,7 @@ private fun attachStagingToPackaging(
         description = "Puts the NDK runtime libraries (libc++_shared.so) the staged Android extensions need into jniLibs"
         payloadDir = File(androidRoot, PythonStagingLayout.PAYLOAD_ROOT)
         destinationDir = runtimeRoot
+        ndkPath = resolveAndroidNdk(System.getenv(), readAndroidSdkDir(project.rootDir))?.path
         dependsOn(androidStage)
     }
     listOf("com.android.application", "com.android.library").forEach { pluginId ->
