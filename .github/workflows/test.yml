@@ -263,7 +263,11 @@ jobs:
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
-            :python-multiplatform-ksp:publishToMavenLocal --console=plain)
+            :python-multiplatform-ksp:publishToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal --console=plain)
+          # python-multiplatform-compose: usage-example sets compose = true with its Kotlin half in desktopMain
+          # (toolchain#150, Decision 19 (a), team lead 2026-12-09); the window scenarios need it.
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)
 
       - name: Package the desktop app
@@ -307,7 +311,7 @@ jobs:
           app_pid=$!
           for i in $(seq 1 90); do grep -q 'dev agent: listening' app.log && break; sleep 1; done
           grep -q 'dev agent: listening' app.log || { echo "the app's dev agent never started"; cat app.log; exit 1; }
-          uv run --no-project --python 3.13 --with ipykernel --with jupyter_client python ../.github/scripts/live/m1_scenarios.py "$connection" \
+          uv run --no-project --python 3.13 --with ipykernel --with jupyter_client python ../.github/scripts/live/m1_scenarios.py "$connection" --window \
             || { cat app.log; kill "$app_pid" || true; exit 1; }
           bash ../.github/scripts/live/hot_reload_check.sh e2e "$connection" || { cat app.log; kill "$app_pid" || true; exit 1; }
           kill "$app_pid" || true
