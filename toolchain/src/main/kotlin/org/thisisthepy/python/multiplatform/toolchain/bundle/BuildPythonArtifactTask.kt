@@ -1,6 +1,7 @@
 package org.thisisthepy.python.multiplatform.toolchain.bundle
 
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.ProjectLayout
 import org.gradle.api.GradleException
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
@@ -20,6 +21,7 @@ import org.thisisthepy.python.multiplatform.toolchain.typedpython.collectTypedpy
 import org.thisisthepy.python.multiplatform.toolchain.typedpython.typedpythonExecutable
 import org.thisisthepy.python.multiplatform.toolchain.typedpython.typedpythonImportRoot
 import java.io.File
+import javax.inject.Inject
 
 /**
  * Delegates "build a Python bundle" to `pypackpack`'s `resource` bundler
@@ -35,7 +37,14 @@ import java.io.File
  * dependencies, apply platform overlays, or produce a manifest -- all of which the delegated
  * `ResourceBundler` now does for real.
  */
-open class BuildPythonArtifactTask : DefaultTask() {
+abstract class BuildPythonArtifactTask : DefaultTask() {
+    /**
+     * Gradle's injected project layout: the task action reads the build directory from it, never from
+     * `Task.project`, which the configuration cache refuses at execution time (toolchain#186).
+     */
+    @get:Inject
+    abstract val projectLayout: ProjectLayout
+
     // `@Internal` on every property below, not `@Input`/`@InputDirectory`: Gradle 8's task property
     // validation (run at execution time, not compile time -- this is why the naive implementation
     // never surfaced it, since nothing had ever actually run this task before `usage-example`
@@ -170,7 +179,7 @@ open class BuildPythonArtifactTask : DefaultTask() {
 
     @TaskAction
     fun buildPython() {
-        val bundleDir = bundleDir ?: File(project.layout.buildDirectory.get().asFile, "pythonBundle")
+        val bundleDir = bundleDir ?: projectLayout.buildDirectory.dir("pythonBundle").get().asFile
         val source = packageDir
         if (source == null) {
             // Preserves the previous naive implementation's behavior for this case: it always
@@ -226,7 +235,7 @@ open class BuildPythonArtifactTask : DefaultTask() {
 private fun BuildPythonArtifactTask.nativeLevelInputs(source: File): NativeLevelInputs {
     val sdk = compileSdkVersion?.let { PythonVersion.parse(it) }
         ?: throw GradleException(nativeWithoutCompileSdkRejection())
-    val buildDir = project.layout.buildDirectory.get().asFile
+    val buildDir = projectLayout.buildDirectory.get().asFile
     val gate = typedpythonExecutable(File(buildDir, "typedpython/venv"))
     if (!gate.isFile) throw GradleException(nativeWithoutGateRejection(gate))
     val importRoot = typedpythonImportRoot(source)
