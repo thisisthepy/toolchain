@@ -572,7 +572,12 @@ changed sends no push; a restarted app is read again; a missing connection file 
 fails), `ptest/hotreload/HotReloadPlanTest.kt` (the comparison). `.github/scripts/live/hot_reload_check.sh`, run by
 android-e2e's `m2_android.sh`, ios-e2e's `m3_ios.sh` and desktop-e2e (against the packaged app, whose connection
 file it writes as `build/pythonDevAgent/e2e.json`, so `-Ppython.hotReloadTarget=e2e` pushes the desktop staging), edits a module of the installed app, runs `hotReloadPython`
-and checks the running app sees the change, then that a second run pushes nothing. Run locally (2026-11-27) with
+and checks the running app sees the change, then that a second run pushes nothing. desktop-e2e also checks the
+developer's own desktop path (toolchain#184): `.github/scripts/live/desktop_run_hot_reload.sh` starts `./gradlew run`
+under Xvfb, waits for the `build/pythonDevAgent/run.json` the plugin writes and for the agent to listen, and runs the
+same check with `-Ppython.hotReloadTarget=run`, a second Gradle build pushing while `run` is still running. Run
+locally on macOS (2026-12-09): it pushed only the edited module, read the new value back and pushed nothing the
+second time; with the `run` task's agent launch removed it fails (no `run.json`). Run locally (2026-11-27) with
 python-multiplatform's develop on one arm64 emulator (API 36), on an iOS 26.5 simulator and against the packaged
 macOS app: each read the digest of
 the 5 staged `.py` files once, pushed and re-imported only the edited module, read the new value back, and pushed

@@ -306,6 +306,13 @@ jobs:
           bash ../.github/scripts/live/hot_reload_check.sh e2e "$connection" || { cat app.log; kill "$app_pid" || true; exit 1; }
           kill "$app_pid" || true
 
+      # toolchain#184 (SPEC §1.14): the developer's path on desktop. Compose's `run` gets the agent's port and token
+      # from the plugin and writes build/pythonDevAgent/run.json; a second Gradle build pushes to that app while
+      # `run` is still running.
+      - name: Hot reload pushes to the app ./gradlew run started
+        working-directory: usage-example
+        run: bash ../.github/scripts/live/desktop_run_hot_reload.sh xvfb-run -a
+
   # toolchain#22, Android: the debug APK on an x86_64 emulator runs Python with the stdlib
   # python-multiplatform ships and unpacks (PythonBootstrap) plus this plugin's assets/python/
   # (example_py and iniconfig installed for x86_64-linux-android). The smoke result goes to logcat.
