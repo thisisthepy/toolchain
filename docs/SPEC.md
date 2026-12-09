@@ -859,6 +859,20 @@ isolation is on by default for every WASM app `toolchain` builds:
 documented costs, `coi-check.html` diagnostic page, webpack `config.d` generation, `stageWasmCrossOriginIsolation`
 task output and `wasmJsProcessResources` wiring).
 
+### 1.21 Gradle's configuration cache
+A consumer may set `org.gradle.configuration-cache=true` (Gemstone does). Every task the plugin registers stores
+into and loads from the configuration cache without a problem: no task touches `Task.project` at execution time
+(its task action, or an `@InputFiles` getter Gradle fingerprints at execution time), and every field survives
+serialization (toolchain#180: Map and List fields keep JDK copies). Paths a task needs at execution time come
+from Gradle's injected `ProjectLayout` and file trees from its injected `ObjectFactory`; `stagePythonBundle*`
+gets its `bundleDir` when it is registered (toolchain#186, Gemstone's option A, leader 2026-12-09).
+
+`.github/scripts/consumer/config_cache_check.sh`, the `consumer` job's step "The plugin's tasks store and reuse
+the configuration cache": in usage-example, `stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries` with
+`--configuration-cache --configuration-cache-problems=fail`, first storing with `--rerun-tasks` (so
+`typedpythonCheck`, `buildPython*`, both stagings and the runtime-library task execute), then reusing.
+**Status: partial** until that step is green in CI.
+
 ## 2. `tcl`: toolchain-lite
 
 ### 2.1 `tcl install <package>`

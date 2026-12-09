@@ -174,6 +174,12 @@ jobs:
           test -f build/pythonBundle/python/iniconfig/__init__.py || { echo "iniconfig is not in the bundle"; exit 1; }
           unzip -l build/distributions/*.zip | grep -q "python/iniconfig/__init__.py" || { echo "iniconfig is not in the zip"; exit 1; }
 
+      # toolchain#186: a consumer with org.gradle.configuration-cache=true (Gemstone) stores and reuses the cache;
+      # a task that calls Task.project at execution time fails here.
+      - name: The plugin's tasks store and reuse the configuration cache (#186)
+        working-directory: usage-example
+        run: bash ../.github/scripts/consumer/config_cache_check.sh
+
       - name: Release at compileLevel mixed (#132)
         working-directory: usage-example
         run: |
