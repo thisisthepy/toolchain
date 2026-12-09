@@ -865,13 +865,17 @@ into and loads from the configuration cache without a problem: no task touches `
 (its task action, or an `@InputFiles` getter Gradle fingerprints at execution time), and every field survives
 serialization (toolchain#180: Map and List fields keep JDK copies). Paths a task needs at execution time come
 from Gradle's injected `ProjectLayout` and file trees from its injected `ObjectFactory`; `stagePythonBundle*`
-gets its `bundleDir` when it is registered (toolchain#186, Gemstone's option A, leader 2026-12-09).
+gets its `bundleDir` when it is registered (toolchain#186, Gemstone's option A, leader 2026-12-09); and no provider a task
+keeps captures `project` (`typedpythonCheck`'s `wheelDir` mapping holds the project directory).
 
 `.github/scripts/consumer/config_cache_check.sh`, the `consumer` job's step "The plugin's tasks store and reuse
 the configuration cache": in usage-example, `packagePython stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries` with
 `--configuration-cache --configuration-cache-problems=fail`, first storing with `--rerun-tasks` (so
 `typedpythonCheck`, `buildPython*`, `packagePython`, both stagings and the runtime-library task execute), then reusing.
-**Status: partial** until that step is green in CI.
+Run locally (2026-12-09): with develop's plugin it fails with 7 problems (`Task.project` at execution time in
+`buildPython`, `packagePython`, both stagings, `stagePythonAndroidRuntimeLibraries` and `typedpythonCheck`, and a
+`Project` that `typedpythonCheck` cannot serialize); with the fix it stores, then reuses. **Status: partial** until
+that step is green in CI.
 
 ## 2. `tcl`: toolchain-lite
 
