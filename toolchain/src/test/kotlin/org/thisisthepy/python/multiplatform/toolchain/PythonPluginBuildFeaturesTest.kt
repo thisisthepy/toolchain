@@ -164,6 +164,38 @@ class PythonPluginBuildFeaturesTest {
     }
 
     @Test
+    fun `kotlinSourceSet puts python-multiplatform-compose into that source set and not commonMain`() {
+        val project = newProject(kotlinMultiplatform = true)
+        project.extensions.extraProperties.set(
+            "python.compose.kotlinModule",
+            "org.thisisthepy.python.multiplatform:python-multiplatform-compose:0.1.0",
+        )
+        project.extensions.extraProperties.set("python.compose.kotlinSourceSet", "desktopMain")
+        project.python { buildFeatures { compose = true } }
+        project.evaluated()
+
+        fun names(configuration: String) =
+            project.configurations.getByName(configuration).dependencies.map { "${it.group}:${it.name}:${it.version}" }
+        val coordinate = "org.thisisthepy.python.multiplatform:python-multiplatform-compose:0.1.0"
+        assertTrue(coordinate in names("desktopMainImplementation"), "desktopMainImplementation: ${names("desktopMainImplementation")}")
+        assertTrue(coordinate !in names("commonMainImplementation"), "commonMainImplementation: ${names("commonMainImplementation")}")
+    }
+
+    @Test
+    fun `a kotlinSourceSet the project does not have fails configuration naming the property`() {
+        val project = newProject(kotlinMultiplatform = true)
+        project.extensions.extraProperties.set(
+            "python.compose.kotlinModule",
+            "org.thisisthepy.python.multiplatform:python-multiplatform-compose:0.1.0",
+        )
+        project.extensions.extraProperties.set("python.compose.kotlinSourceSet", "iosMain")
+        project.python { buildFeatures { compose = true } }
+        val error = assertFailsWith<Exception> { project.evaluated() }
+        val messages = generateSequence<Throwable>(error) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
+        assertTrue("python.compose.kotlinSourceSet" in messages && "iosMain" in messages, messages)
+    }
+
+    @Test
     fun `compose with Kotlin Multiplatform and no kotlinModule fails configuration naming the property`() {
         val project = newProject(kotlinMultiplatform = true)
         project.python { buildFeatures { compose = true } }

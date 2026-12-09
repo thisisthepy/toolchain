@@ -647,7 +647,8 @@ or `-P`) with no default:
 | Property | Value | Effect |
 |---|---|---|
 | `python.compose.pythonxCompose` | a pip requirement naming `pythonx-compose` (`pythonx-compose==0.1.0a3`, the example the messages give: `PYTHONX_COMPOSE_EXAMPLE`), or an existing directory of wheels (absolute, relative to the project directory, or a `file:` URI) | The requirement (or `pythonx-compose` for a directory) is appended to `installPythonDependencies`' list and to every per-target list (§1.10). A directory is appended to the `find-links` option `pip { repositories { local } }` produces, comma-separated after it (uv splits `--find-links` on commas). |
-| `python.compose.kotlinModule` | a Maven coordinate `group:artifact:version` of `python-multiplatform-compose` | Added to Kotlin Multiplatform `commonMain`'s `implementation` when `org.jetbrains.kotlin.multiplatform` is applied. |
+| `python.compose.kotlinModule` | a Maven coordinate `group:artifact:version` of `python-multiplatform-compose` | Added to the `implementation` dependencies of the Kotlin Multiplatform source set `kotlinSourceSet` names when `org.jetbrains.kotlin.multiplatform` is applied. |
+| `python.compose.kotlinSourceSet` | optional: the name of a Kotlin Multiplatform source set (`desktopMain`, `androidMain`, ...); missing or blank means `commonMain` | Where `kotlinModule` is added. `python-multiplatform-compose` publishes android, desktop JVM, macosArm64, linuxX64 and mingwX64 only (iOS and wasm come later, python-multiplatform's build file), so a project with an iOS or wasm target names the source set its compose host lives in (toolchain#150; Decision 19 (a) and the property, team lead 2026-12-09). |
 
 Failures, each naming the property and what it is for:
 - `pythonxCompose` missing, or neither a directory nor a `pythonx-compose` requirement: carried to
@@ -656,8 +657,10 @@ Failures, each naming the property and what it is for:
 - `kotlinModule` missing or not `group:artifact:version`, with the Kotlin Multiplatform plugin
   applied: fails configuration. A dependency has no task action to carry a rejection to, and every
   Kotlin compilation includes `commonMain`, so there is no narrower valid place.
-- Kotlin Multiplatform not applied: the Kotlin half is skipped with a warning and `kotlinModule` is
-  not required; `pythonx-compose` is still installed.
+- `kotlinSourceSet` naming no source set of the project: fails configuration, naming the property and the
+  source sets that exist, for the same reason as `kotlinModule`.
+- Kotlin Multiplatform not applied: the Kotlin half is skipped with a warning, and neither `kotlinModule` nor
+  `kotlinSourceSet` is required; `pythonx-compose` is still installed.
 
 **Status: implemented**. `resolveBundledMetaDirs`, `resolveComposePythonInstall`,
 `mergeComposeFindLinks`, `resolveComposeKotlinDependency` in `plugin/BuildFeatures.kt`;

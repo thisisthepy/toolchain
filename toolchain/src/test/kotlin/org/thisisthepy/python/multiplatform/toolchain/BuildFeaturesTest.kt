@@ -140,6 +140,36 @@ class BuildFeaturesTest {
     }
 
     @Test
+    fun `kotlinSourceSet names the source set the coordinate goes to, and blank means commonMain`() {
+        val coordinate = "org.thisisthepy:python-multiplatform-compose:0.1.0"
+        val sourceSets = setOf("commonMain", "desktopMain", "iosMain")
+        assertEquals(
+            ComposeKotlinDependency.Add(coordinate, "desktopMain"),
+            resolveComposeKotlinDependency(true, true, coordinate, "desktopMain", sourceSets),
+        )
+        assertEquals(
+            ComposeKotlinDependency.Add(coordinate, "commonMain"),
+            resolveComposeKotlinDependency(true, true, coordinate, " ", sourceSets),
+        )
+        assertEquals(
+            ComposeKotlinDependency.Add(coordinate, "commonMain"),
+            resolveComposeKotlinDependency(true, true, coordinate, null, sourceSets),
+        )
+    }
+
+    @Test
+    fun `a kotlinSourceSet the project does not have is rejected naming the property and the source sets it has`() {
+        val error = assertFailsWith<IllegalArgumentException> {
+            resolveComposeKotlinDependency(
+                true, true, "org.thisisthepy:python-multiplatform-compose:0.1.0", "jvmMain", setOf("commonMain", "desktopMain"),
+            )
+        }
+        val message = error.message.orEmpty()
+        assertTrue("python.compose.kotlinSourceSet" in message && "jvmMain" in message, message)
+        assertTrue("desktopMain" in message, message)
+    }
+
+    @Test
     fun `compose without Kotlin Multiplatform skips the Kotlin half and demands no coordinate`() {
         val decision = resolveComposeKotlinDependency(true, false, null)
         val skipped = decision as? ComposeKotlinDependency.Skipped
