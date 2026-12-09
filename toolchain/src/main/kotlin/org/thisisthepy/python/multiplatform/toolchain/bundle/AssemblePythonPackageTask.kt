@@ -1,14 +1,23 @@
 package org.thisisthepy.python.multiplatform.toolchain.bundle
 
+import org.gradle.api.file.ProjectLayout
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.bundling.Zip
 import org.thisisthepy.python.multiplatform.toolchain.embedRecordJson
 import java.io.File
+import javax.inject.Inject
 
 
-open class AssemblePythonPackageTask : Zip() {
+abstract class AssemblePythonPackageTask : Zip() {
+    /**
+     * Gradle's injected project layout: [copy] resolves the default bundle directory from it, never from
+     * `Task.project`, which the configuration cache refuses at execution time (toolchain#186).
+     */
+    @get:Inject
+    protected abstract val projectLayout: ProjectLayout
+
     // Same fix as `InstallDependenciesTask.dependenciesList` / `BuildPythonArtifactTask`'s
     // properties: Gradle 8's task property validation (execution-time) rejects an unannotated
     // public task property, and `Zip`'s own annotated properties (`archiveFileName`, etc.) do not
@@ -83,7 +92,7 @@ open class AssemblePythonPackageTask : Zip() {
 
     /** `null` [bundleDir] means the pre-variant-graph default, `build/pythonBundle`. */
     private fun resolvedBundleDir(): File =
-        bundleDir ?: File(project.layout.buildDirectory.get().asFile, "pythonBundle")
+        bundleDir ?: projectLayout.buildDirectory.dir("pythonBundle").get().asFile
 
     override fun copy() {
         logger.lifecycle("Packaging Python application with embedLevel: $embedLevel ($embedFamily) and fileName: $fileName")

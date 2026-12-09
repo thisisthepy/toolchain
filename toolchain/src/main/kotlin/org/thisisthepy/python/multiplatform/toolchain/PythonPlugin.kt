@@ -103,8 +103,11 @@ class PythonPlugin : Plugin<Project> {
             mode.convention(DEFAULT_TYPEDPYTHON_MODE)
             gateVersion.convention(DEFAULT_TYPEDPYTHON_VERSION)
             pyreflyVersion.convention(DEFAULT_PYREFLY_VERSION)
+            // The mapping captures the directory, not `project`: the configuration cache serializes this
+            // provider, and a `Project` cannot be serialized (toolchain#186). `resolve` keeps an absolute path.
+            val projectDir = project.projectDir
             wheelDir.set(
-                project.providers.gradleProperty(TYPEDPYTHON_WHEEL_DIR_PROPERTY).map { project.file(it).absolutePath },
+                project.providers.gradleProperty(TYPEDPYTHON_WHEEL_DIR_PROPERTY).map { projectDir.resolve(it).absolutePath },
             )
             stubDirs.from(typedpythonStubs)
             // The gate zip (#90), resolved leniently: a project whose repositories lack it gets the
@@ -692,6 +695,9 @@ private fun registerStagingTasks(project: Project): Map<PythonStagingPlatform, T
             group = PythonPlugin.TASK_GROUP
             description = "Stages the built Python bundle where ${platform.directoryName} packaging reads it"
             destinationDir = platform.rootIn(buildDir)
+            // The default the variant selection overrides; set here so the task never resolves it at execution
+            // time (toolchain#186).
+            bundleDir = File(buildDir, "pythonBundle")
         }
     }
     project.tasks.register(PythonPlugin.STAGE_TASK) {

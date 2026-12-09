@@ -15,7 +15,7 @@ grep -q '0.1.0-hot-reload' "$module" || { echo "could not edit $module"; exit 1;
 ../gradlew hotReloadPython -Ppython.hotReloadTarget="$target" --console=plain > build/hot-reload-1.log 2>&1 \
   || { cat build/hot-reload-1.log; exit 1; }
 cat build/hot-reload-1.log
-grep -q 'pushed example_py/__init__.py$\|pushed example_py/__init__.py;' build/hot-reload-1.log \
+grep -Eq 'hotReloadPython: pushed example_py/__init__\.py(;|$)' build/hot-reload-1.log \
   || { echo "hotReloadPython did not push the edited module alone"; exit 1; }
 python3 "$here/agent_check.py" eval "$connection" $'import example_py\nexample_py.VERSION' "'0.1.0-hot-reload'"
 ../gradlew hotReloadPython -Ppython.hotReloadTarget="$target" --console=plain > build/hot-reload-2.log 2>&1 \

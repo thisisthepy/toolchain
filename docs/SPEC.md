@@ -572,7 +572,12 @@ changed sends no push; a restarted app is read again; a missing connection file 
 fails), `ptest/hotreload/HotReloadPlanTest.kt` (the comparison). `.github/scripts/live/hot_reload_check.sh`, run by
 android-e2e's `m2_android.sh`, ios-e2e's `m3_ios.sh` and desktop-e2e (against the packaged app, whose connection
 file it writes as `build/pythonDevAgent/e2e.json`, so `-Ppython.hotReloadTarget=e2e` pushes the desktop staging), edits a module of the installed app, runs `hotReloadPython`
-and checks the running app sees the change, then that a second run pushes nothing. Run locally (2026-11-27) with
+and checks the running app sees the change, then that a second run pushes nothing. desktop-e2e also checks the
+developer's own desktop path (toolchain#184): `.github/scripts/live/desktop_run_hot_reload.sh` starts `./gradlew run`
+under Xvfb, waits for the `build/pythonDevAgent/run.json` the plugin writes and for the agent to listen, and runs the
+same check with `-Ppython.hotReloadTarget=run`, a second Gradle build pushing while `run` is still running. Run
+locally on macOS (2026-12-09): it pushed only the edited module, read the new value back and pushed nothing the
+second time; with the `run` task's agent launch removed it fails (no `run.json`). Run locally (2026-11-27) with
 python-multiplatform's develop on one arm64 emulator (API 36), on an iOS 26.5 simulator and against the packaged
 macOS app: each read the digest of
 the 5 staged `.py` files once, pushed and re-imported only the edited module, read the new value back, and pushed
@@ -853,6 +858,24 @@ isolation is on by default for every WASM app `toolchain` builds:
 `credentialless` policies, invalid COEP rejection, `_headers` content, service-worker script content and
 documented costs, `coi-check.html` diagnostic page, webpack `config.d` generation, `stageWasmCrossOriginIsolation`
 task output and `wasmJsProcessResources` wiring).
+
+### 1.21 Gradle's configuration cache
+A consumer may set `org.gradle.configuration-cache=true` (Gemstone does). Every task the plugin registers stores
+into and loads from the configuration cache without a problem: no task touches `Task.project` at execution time
+(its task action, or an `@InputFiles` getter Gradle fingerprints at execution time), and every field survives
+serialization (toolchain#180: Map and List fields keep JDK copies). Paths a task needs at execution time come
+from Gradle's injected `ProjectLayout` and file trees from its injected `ObjectFactory`; `stagePythonBundle*`
+gets its `bundleDir` when it is registered (toolchain#186, Gemstone's option A, leader 2026-12-09); and no provider a task
+keeps captures `project` (`typedpythonCheck`'s `wheelDir` mapping holds the project directory).
+
+`.github/scripts/consumer/config_cache_check.sh`, the `consumer` job's step "The plugin's tasks store and reuse
+the configuration cache": in usage-example, `packagePython stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries` with
+`--configuration-cache --configuration-cache-problems=fail`, first storing with `--rerun-tasks` (so
+`typedpythonCheck`, `buildPython*`, `packagePython`, both stagings and the runtime-library task execute), then reusing.
+Run locally (2026-12-09): with develop's plugin it fails with 7 problems (`Task.project` at execution time in
+`buildPython`, `packagePython`, both stagings, `stagePythonAndroidRuntimeLibraries` and `typedpythonCheck`, and a
+`Project` that `typedpythonCheck` cannot serialize); with the fix it stores, then reuses. **Status: partial** until
+that step is green in CI.
 
 ## 2. `tcl`: toolchain-lite
 
