@@ -868,9 +868,9 @@ from Gradle's injected `ProjectLayout` and file trees from its injected `ObjectF
 gets its `bundleDir` when it is registered (toolchain#186, Gemstone's option A, leader 2026-12-09).
 
 `.github/scripts/consumer/config_cache_check.sh`, the `consumer` job's step "The plugin's tasks store and reuse
-the configuration cache": in usage-example, `stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries` with
+the configuration cache": in usage-example, `packagePython stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries` with
 `--configuration-cache --configuration-cache-problems=fail`, first storing with `--rerun-tasks` (so
-`typedpythonCheck`, `buildPython*`, both stagings and the runtime-library task execute), then reusing.
+`typedpythonCheck`, `buildPython*`, `packagePython`, both stagings and the runtime-library task execute), then reusing.
 **Status: partial** until that step is green in CI.
 
 ## 2. `tcl`: toolchain-lite

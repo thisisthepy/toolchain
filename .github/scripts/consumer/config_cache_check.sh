@@ -5,8 +5,9 @@
 # execution time, a field that cannot be serialized) fails the build.
 #     bash config_cache_check.sh
 set -euo pipefail
-# typedpythonCheck, buildPython (host), stagePythonBundleDesktop, then the Android staging and its runtime libraries.
-tasks=(stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries)
+# typedpythonCheck, buildPython (host), packagePython, stagePythonBundleDesktop, then the Android staging and its
+# runtime libraries.
+tasks=(packagePython stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries)
 mkdir -p build
 for pass in store reuse; do
   extra=()
@@ -18,7 +19,7 @@ grep -q 'Configuration cache entry stored' build/config-cache-store.log \
   || { cat build/config-cache-store.log; echo "the first pass did not store a configuration cache entry"; exit 1; }
 grep -q 'Reusing configuration cache' build/config-cache-reuse.log \
   || { cat build/config-cache-reuse.log; echo "the second pass did not reuse the configuration cache"; exit 1; }
-for task in typedpythonCheck stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries; do
+for task in typedpythonCheck packagePython stagePythonBundleDesktop stagePythonAndroidRuntimeLibraries; do
   grep -Eq "> Task :$task( |$)" build/config-cache-store.log || { cat build/config-cache-store.log; echo "$task did not run"; exit 1; }
 done
 grep -Eq '> Task :buildPython[A-Za-z0-9]*( |$)' build/config-cache-store.log \
