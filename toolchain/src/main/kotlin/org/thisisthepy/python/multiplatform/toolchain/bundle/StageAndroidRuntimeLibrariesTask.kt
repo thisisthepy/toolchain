@@ -3,6 +3,7 @@ package org.thisisthepy.python.multiplatform.toolchain.bundle
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.FileTree
+import org.gradle.api.model.ObjectFactory
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
@@ -15,6 +16,7 @@ import org.thisisthepy.python.multiplatform.packpack.bundle.AndroidRuntimeLibrar
 import org.thisisthepy.python.multiplatform.packpack.bundle.androidRuntimeLibraries
 import org.thisisthepy.python.multiplatform.toolchain.deleteWithoutFollowingLinks
 import java.io.File
+import javax.inject.Inject
 
 /** The task that fills [androidRuntimeLibrariesRoot] (toolchain#155). */
 const val STAGE_ANDROID_RUNTIME_LIBRARIES_TASK = "stagePythonAndroidRuntimeLibraries"
@@ -37,6 +39,10 @@ fun androidRuntimeLibrariesRoot(buildDir: File): File =
  * (`resolveAndroidNdk`, #181).
  */
 abstract class StageAndroidRuntimeLibrariesTask : DefaultTask() {
+    /** Injected, so the input getter never touches `Task.project` at execution time (toolchain#186). */
+    @get:Inject
+    protected abstract val objects: ObjectFactory
+
     /** The staged Android payload (`<buildDir>/pythonStaging/android/python`). */
     @get:Internal
     lateinit var payloadDir: File
@@ -44,7 +50,7 @@ abstract class StageAndroidRuntimeLibrariesTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     val payloadSharedObjects: FileTree
-        get() = project.fileTree(payloadDir).matching { include("**/*.so") }
+        get() = objects.fileTree().from(payloadDir).matching { include("**/*.so") }
 
     /** The staged Android variant's canonical triple; `null` when no Android variant is staged. */
     @get:Input

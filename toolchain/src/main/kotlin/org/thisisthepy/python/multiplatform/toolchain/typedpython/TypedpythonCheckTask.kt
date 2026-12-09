@@ -2,6 +2,7 @@ package org.thisisthepy.python.multiplatform.toolchain.typedpython
 
 import org.thisisthepy.python.multiplatform.toolchain.deleteWithoutFollowingLinks
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.ProjectLayout
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import org.thisisthepy.python.multiplatform.packpack.dependency.backend.BackendInterface
 import org.thisisthepy.python.multiplatform.packpack.dependency.backend.BackendType
 import java.io.File
+import javax.inject.Inject
 import java.io.IOException
 
 /** `docs/SPEC.md` §1.18. The gate's version until a newer one is pinned here. */
@@ -48,6 +50,10 @@ const val TYPEDPYTHON_NO_STUBS_NOTICE =
  * `pypackpack#40`).
  */
 abstract class TypedpythonCheckTask : DefaultTask() {
+    /** Injected: the gate runs in the project directory, read without `Task.project` (toolchain#186). */
+    @get:Inject
+    protected abstract val projectLayout: ProjectLayout
+
     /** The `.py`/`.pyi` files of the package directory -- see [typedpythonSourceExcluded]. */
     @get:InputFiles
     @get:SkipWhenEmpty
@@ -163,7 +169,7 @@ abstract class TypedpythonCheckTask : DefaultTask() {
         val stdoutFile = File(work, "check.stdout")
         val stderrFile = File(work, "check.stderr")
         val exitCode = ProcessBuilder(command)
-            .directory(project.projectDir)
+            .directory(projectLayout.projectDirectory.asFile)
             .redirectOutput(stdoutFile)
             .redirectError(stderrFile)
             .apply { environment()["TMPDIR"] = tmp.absolutePath }
