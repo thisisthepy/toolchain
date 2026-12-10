@@ -45,6 +45,7 @@ jobs:
           ./gradlew :toolchain:publishToMavenLocal --console=plain
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishIosSimulatorArm64PublicationToMavenLocal \
+            :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
             :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
             :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal \
