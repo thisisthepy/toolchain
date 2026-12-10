@@ -46,6 +46,9 @@ jobs:
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishIosSimulatorArm64PublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compiler-plugin:publishToMavenLocal \
             :python-multiplatform-ksp:publishToMavenLocal \
             :python-multiplatform:downloadPython_ios --console=plain)
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)

@@ -158,6 +158,8 @@ jobs:
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal \
             :python-multiplatform-ksp:publishToMavenLocal --console=plain)
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)
 
@@ -357,6 +359,8 @@ jobs:
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishAndroidReleasePublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal \
             :python-multiplatform-ksp:publishToMavenLocal --console=plain)
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)
 
