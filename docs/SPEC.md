@@ -717,7 +717,7 @@ bundled. Every `buildPython<Variant><BuildType>` and the single host `buildPytho
      --find-links <dir> typedpython==<v> pyrefly==<v>` (`@Input` versions, defaults `0.1.0` and `1.3.2`).
      `<dir>` must hold both wheels for the platform; nothing comes from an index.
   2. The **gate artifact**, by default: the `typedpython-gate` zip python-multiplatform-ksp publishes beside
-     its processor jar, `org.thisisthepy:python-multiplatform-ksp:3.15.0-alpha03:typedpython-gate@zip`
+     its processor jar, `org.thisisthepy:python-multiplatform-ksp:3.15.0:typedpython-gate@zip`
      (`DEFAULT_TYPEDPYTHON_GATE`, the one place its group and version are written; `-Ptypedpython.gate=
      <group:artifact:version>` overrides it). It is resolved leniently from the project's own
      repositories (python-multiplatform's `publishToMavenLocal` puts it in `mavenLocal()`), unzipped into
