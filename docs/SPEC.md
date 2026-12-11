@@ -275,7 +275,7 @@ variant's task action:
   a CPython tree without `Python.h`, `EXT_SUFFIX` or Android's `libpython`. Targets the native slot does not
   build (iOS, Windows, wasm today) are refused by `pypackpack`'s `checkSupport` in its own words.
 
-**Status: partial.** `NativeLevel.kt`, `BuildPythonArtifactTask.nativeLevelInputs`; `ptest/bundle/NativeLevelTest.kt`
+**Status: implemented.** `NativeLevel.kt`, `BuildPythonArtifactTask.nativeLevelInputs`; `ptest/bundle/NativeLevelTest.kt`
 (manifest mapping and refusals, the `emit-c` command, both runtime layouts and their refusals, the request
 forwarding), `PythonPluginBuildLevelTest`. End to end: `ptest/bundle/NativeLevelE2ETest.kt` (opt-in,
 `TOOLCHAIN_NATIVE_E2E=1`; CI's `consumer` job runs it) bundles the fixture `src/test/resources/native-e2e/`
@@ -284,7 +284,8 @@ imports `demo.kernel` with the installed 3.15t interpreter, requires it to load 
 `expected.txt`; the same fixture at `bytecode` must fail that extension check. The fixture declares no
 dependency, so the test makes the `.venv` both levels compile with (`uv venv --python 3.15t`). This is #25's criterion (team
 lead 2026-11-21 21:15, Decision 5 (a): in toolchain rather than python-multiplatform's sample, which does not
-apply this plugin). Becomes `implemented` when that CI step has passed; not yet run.
+apply this plugin). That CI step passes, and since toolchain#179 it fails unless the test ran and passed (Test run
+48235852400, 2026-12-09).
 
 ### 1.7 `useCodeMinifier`, `excludeMetaclass`
 Both are declared on `ReleaseBuildType` (`debug`'s setters throw, §1.5).
@@ -582,7 +583,8 @@ python-multiplatform's develop on one arm64 emulator (API 36), on an iOS 26.5 si
 macOS app: each read the digest of
 the 5 staged `.py` files once, pushed and re-imported only the edited module, read the new value back, and pushed
 nothing the second time. With `hotReloadPushPlan` mutated to push every staged file, the desktop check fails
-(all 5 files pushed). **Status: partial** until those checks are green in CI.
+(all 5 files pushed). **Status: implemented**: green in CI on android-e2e, ios-e2e and desktop-e2e (the packaged
+app and `./gradlew run`), Test runs 48220736558 and 48235852400 (2026-12-09).
 
 **The dev agent's launch (toolchain#105).** The active Python build type's `enableHotReload` (the example build
 file's `debug`) is the build-time switch for python-multiplatform's dev agent (its SPEC L-12). With it:
@@ -624,7 +626,7 @@ request matching their connection file and `connectPythonAndroid` reads Android'
 it), `ptest/PythonPluginDevAgentManifestTest.kt` (with the real AGP: the debug variant of a hot-reload build merges
 the INTERNET manifest and release does not, a build type without hot reload adds it nowhere, and AGP's manifest
 merger merges it into an app that already declares INTERNET, leaving one). android-e2e checks usage-example's merged
-debug manifest has INTERNET and its release manifest has none. **Status: partial**: a packaged desktop app gets no variable, and ios-e2e's iOS check (M3, `m3_ios.sh`) is not yet green in CI. Android is checked by android-e2e (run 45875836347, 2026-11-27), with python-multiplatform L-12 reading the marker (its #544, in its develop).
+debug manifest has INTERNET and its release manifest has none. **Status: partial**: a packaged desktop app gets no variable from the plugin (whoever starts it passes one, as desktop-e2e does). iOS is checked by ios-e2e (M3, `m3_ios.sh`; Test run 48235852400, 2026-12-09). Android is checked by android-e2e (run 45875836347, 2026-11-27), with python-multiplatform L-12 reading the marker (its #544, in its develop).
 
 ### 1.15 Code push: `codePushPython`
 `packaging { codePush { serverHost; cert; uploadConfig { forceUpload; login { id; password } } } }`
@@ -880,8 +882,8 @@ the configuration cache": in usage-example, `packagePython stagePythonBundleDesk
 `typedpythonCheck`, `buildPython*`, `packagePython`, both stagings and the runtime-library task execute), then reusing.
 Run locally (2026-12-09): with develop's plugin it fails with 7 problems (`Task.project` at execution time in
 `buildPython`, `packagePython`, both stagings, `stagePythonAndroidRuntimeLibraries` and `typedpythonCheck`, and a
-`Project` that `typedpythonCheck` cannot serialize); with the fix it stores, then reuses. **Status: partial** until
-that step is green in CI.
+`Project` that `typedpythonCheck` cannot serialize); with the fix it stores, then reuses. **Status: implemented**: the
+step is green in CI (Test run 48235852400, 2026-12-09).
 
 ## 2. `tcl`: toolchain-lite
 
