@@ -401,10 +401,12 @@ class PythonPlugin : Plugin<Project> {
                     extension.buildFeatures.compose,
                     kotlinExtension != null,
                     project.findProperty(COMPOSE_KOTLIN_PROPERTY)?.toString(),
+                    project.findProperty(COMPOSE_KOTLIN_SOURCE_SET_PROPERTY)?.toString(),
+                    kotlinExtension?.sourceSets?.names.orEmpty(),
                 )
             ) {
                 is ComposeKotlinDependency.Add ->
-                    kotlinExtension!!.sourceSets.getByName("commonMain").dependencies {
+                    kotlinExtension!!.sourceSets.getByName(composeKotlin.sourceSet).dependencies {
                         implementation(composeKotlin.coordinate)
                     }
                 is ComposeKotlinDependency.Skipped -> project.logger.warn(composeKotlin.reason)

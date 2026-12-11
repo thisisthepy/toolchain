@@ -649,7 +649,8 @@ or `-P`) with no default:
 | Property | Value | Effect |
 |---|---|---|
 | `python.compose.pythonxCompose` | a pip requirement naming `pythonx-compose` (`pythonx-compose==0.1.0a3`, the example the messages give: `PYTHONX_COMPOSE_EXAMPLE`), or an existing directory of wheels (absolute, relative to the project directory, or a `file:` URI) | The requirement (or `pythonx-compose` for a directory) is appended to `installPythonDependencies`' list and to every per-target list (§1.10). A directory is appended to the `find-links` option `pip { repositories { local } }` produces, comma-separated after it (uv splits `--find-links` on commas). |
-| `python.compose.kotlinModule` | a Maven coordinate `group:artifact:version` of `python-multiplatform-compose` | Added to Kotlin Multiplatform `commonMain`'s `implementation` when `org.jetbrains.kotlin.multiplatform` is applied. |
+| `python.compose.kotlinModule` | a Maven coordinate `group:artifact:version` of `python-multiplatform-compose` | Added to the `implementation` dependencies of the Kotlin Multiplatform source set `kotlinSourceSet` names when `org.jetbrains.kotlin.multiplatform` is applied. |
+| `python.compose.kotlinSourceSet` | optional: the name of a Kotlin Multiplatform source set (`desktopMain`, `androidMain`, ...); missing or blank means `commonMain` | Where `kotlinModule` is added. `python-multiplatform-compose` publishes android, desktop JVM, macosArm64, linuxX64 and mingwX64 only (iOS and wasm come later, python-multiplatform's build file), so a project with an iOS or wasm target names the source set its compose host lives in (toolchain#150; Decision 19 (a) and the property, team lead 2026-12-09). |
 
 Failures, each naming the property and what it is for:
 - `pythonxCompose` missing, or neither a directory nor a `pythonx-compose` requirement: carried to
@@ -658,16 +659,21 @@ Failures, each naming the property and what it is for:
 - `kotlinModule` missing or not `group:artifact:version`, with the Kotlin Multiplatform plugin
   applied: fails configuration. A dependency has no task action to carry a rejection to, and every
   Kotlin compilation includes `commonMain`, so there is no narrower valid place.
-- Kotlin Multiplatform not applied: the Kotlin half is skipped with a warning and `kotlinModule` is
-  not required; `pythonx-compose` is still installed.
+- `kotlinSourceSet` naming no source set of the project: fails configuration, naming the property and the
+  source sets that exist, for the same reason as `kotlinModule`.
+- Kotlin Multiplatform not applied: the Kotlin half is skipped with a warning, and neither `kotlinModule` nor
+  `kotlinSourceSet` is required; `pythonx-compose` is still installed.
 
 **Status: implemented**. `resolveBundledMetaDirs`, `resolveComposePythonInstall`,
 `mergeComposeFindLinks`, `resolveComposeKotlinDependency` in `plugin/BuildFeatures.kt`;
 `ptest/BuildFeaturesTest.kt`, `ptest/PythonPluginBuildFeaturesTest.kt` (task wiring on a ProjectBuilder
 project, the Kotlin dependency with `org.jetbrains.kotlin.multiplatform` applied). The Python half's
 install with real `uv` from PyPI: `InstallDependenciesTaskTest` (`compose installs the PyPI
-pythonx-compose the plugin names as its example`). The Kotlin half is not exercised with a real
-artifact: `python-multiplatform-compose` is not on a remote.
+pythonx-compose the plugin names as its example`). Both halves in a real build: usage-example sets
+`compose = true` with `pythonx-compose==0.1.0a3` from PyPI and `python-multiplatform-compose` in `desktopMain`, which
+CI's desktop-e2e publishes to mavenLocal from python-multiplatform's develop (it is on no remote yet); the window
+scenarios of §2.4 draw its root. `kotlinSourceSet`: `ptest/BuildFeaturesTest.kt`, `ptest/PythonPluginBuildFeaturesTest.kt`
+(the named source set gets the module and `commonMain` does not; an unknown name fails configuration).
 
 ### 1.17 `projectFlavors { }`
 `projectFlavors { create("free"); create("paid") }`, AGP-style (decided 2026-10-03; the example
@@ -713,7 +719,7 @@ bundled. Every `buildPython<Variant><BuildType>` and the single host `buildPytho
      --find-links <dir> typedpython==<v> pyrefly==<v>` (`@Input` versions, defaults `0.1.0` and `1.3.2`).
      `<dir>` must hold both wheels for the platform; nothing comes from an index.
   2. The **gate artifact**, by default: the `typedpython-gate` zip python-multiplatform-ksp publishes beside
-     its processor jar, `org.thisisthepy:python-multiplatform-ksp:3.15.0-alpha03:typedpython-gate@zip`
+     its processor jar, `org.thisisthepy:python-multiplatform-ksp:3.15.0:typedpython-gate@zip`
      (`DEFAULT_TYPEDPYTHON_GATE`, the one place its group and version are written; `-Ptypedpython.gate=
      <group:artifact:version>` overrides it). It is resolved leniently from the project's own
      repositories (python-multiplatform's `publishToMavenLocal` puts it in `mavenLocal()`), unzipped into
@@ -968,9 +974,18 @@ the proxy kernel and Jupyter's client API: output and result, the cell running i
 cells, the app's own payload importing (from a root on the app's `sys.path`: the staged `python/` directory,
 or python-multiplatform's extracted `python-multiplatform-payload/<sha256>` copy of a jar payload), an error,
 and completion. Run locally on macOS against the packaged app (2026-11-25): 6/6. Without the agent the kernel cannot start and
-the step fails. Not yet: the design's window scenarios (state `getValue`/`setValue`, re-declaring the root, reading
-back what was typed). They need pythonx-compose in `usage-example`, which leaves `compose = true` out until
-both halves are on a remote (§1.16; the Kotlin half is not). M2 (Android): the launch half is in §1.14 (the marker's request,
+the step fails. The same step passes `--window` for the design's window scenarios (toolchain#150; Decision 19 (a),
+team lead 2026-12-09): usage-example's desktop window draws `PythonAppView(module = "pythonx.compose.runtime",
+attribute = "app_root")` under its own UI, and its `main` imports `main` (`usage-example/.../python/src/main/main/`,
+`UI.ipynb`'s root with `remember_saveable` attached as `App.messages`) after binding the walked Compose composables
+(`pythonBindings` over `desktopCompileClasspath`). Through the kernel: `import main` is the root the window draws;
+`main.App.messages.getValue()` is the shown state; `setValue(...)` makes the window's root compose the new text; a cell
+declaring a new root with `@app` replaces what the window draws. "The window drew X" is the root's own record
+(`main.drawn`), and each new text is checked absent before the cell that produces it. Run locally on macOS against the
+packaged app (2026-12-09): 10/10, then the hot-reload check on the same app; with the window's `PythonAppView`
+removed the first window scenario fails. Not yet: reading back what was typed into the window (it needs synthetic
+input into a real window), and the window scenarios on Android and iOS (python-multiplatform-compose publishes no
+iOS variant yet, and its SPEC B-8 says nothing runs on Android yet). M2 (Android): the launch half is in §1.14 (the marker's request,
 `connectPythonAndroid`). Its end-to-end check is the `android-e2e` emulator step's `.github/scripts/live/m2_android.sh`:
 the debug APK's marker carries a request, `connectPythonAndroid` forwards the port, and `m1_scenarios.py --android`
 runs the same scenarios on the device (plus `sys.platform == 'android'`). usage-example's `MainActivity` initialises
