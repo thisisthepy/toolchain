@@ -33,6 +33,17 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+      # Maven Central rate-limits shared runner IPs with HTTP 429 (Test run 48662317325 and its re-run:
+      # gson 2.10.1 for pypackpack's foojay-resolver). Gradle's repository access retries a 429, but only
+      # 3 attempts 1 s and 2 s apart; 6 attempts from 5 s wait up to 155 s (checked locally against a
+      # server that always answers 429, Gradle 8.11.1 and 9.4.1). GRADLE_USER_HOME's gradle.properties
+      # reaches every build the job runs (pypackpack, toolchain, usage-example, python-multiplatform).
+      - name: Gradle retries rate-limited downloads longer
+        run: |
+          printf '%s\n' \
+            'systemProp.org.gradle.internal.repository.max.tentatives=6' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=5000' \
+            >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
       - uses: astral-sh/setup-uv@v10.4.0
       - uses: actions/cache@v6
         with:
