@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
 
 
 group = "org.thisisthepy.python.multiplatform"
-version = "1.0.0-alpha"
+version = "1.0.0"
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -65,16 +65,53 @@ python {
     // desktop `run` a port and a token (toolchain#105); `-Ppython.buildType=release` would do neither.
     buildTypes {
         getByName("debug") { enableHotReload = true }
-        // The example build file's release is `compileLevel = "native"` or "mixed"; native is refused until
-        // TypedPython's C reaches the bundle, so this takes mixed: example_py as .pyc only, the installed
-        // libraries as they are (#128, #132; CI's consumer job builds it with -Ppython.buildType=release).
+        // The example build file's release is `compileLevel = "native"` or "mixed". example_py has no
+        // @compiled function, so native would give it nothing to compile; this takes mixed: example_py as
+        // .pyc only, the installed libraries as they are (#128, #132; CI's consumer job builds it with
+        // -Ppython.buildType=release). native is covered by NativeLevelE2ETest (python-multiplatform#25).
         getByName("release") { compileLevel = "mixed" }
     }
-    // `compose = true` is left out: it needs `python.compose.pythonxCompose` and
-    // `python.compose.kotlinModule`, and neither artifact is published yet (docs/SPEC.md §1.16).
+    // compose = true (toolchain#150, Decision 19 (a), team lead 2026-12-09): pythonx-compose from PyPI and
+    // python-multiplatform-compose from mavenLocal, both named in gradle.properties (docs/SPEC.md §1.16). The
+    // Kotlin half goes to desktopMain: the module publishes no iOS or wasm variant yet.
     buildFeatures {
         metaclass = true
+        compose = true
     }
+}
+
+// The desktop window draws the root `main.py` declares (toolchain#150 M1's window scenarios), so the Compose
+// composables pythonx-compose calls are bound into Python: python-multiplatform's artefact walker over the
+// desktop classpath, the list its notebook-e2e fixture uses minus the fork's design systems.
+pythonBindings {
+    artifactConfiguration.set("desktopCompileClasspath")
+    artifactSourceSet.set("desktopMain")
+    artifactIncludePackages.set(
+        listOf(
+            "androidx.compose.material3",
+            "androidx.compose.foundation.layout",
+            "androidx.compose.foundation.shape",
+            "androidx.compose.ui.graphics",
+            "androidx.compose.ui.res",
+            "androidx.compose.ui",
+            "androidx.compose.runtime.SnapshotStateKt",
+            "androidx.compose.runtime.State",
+            "androidx.compose.runtime.MutableState",
+            "androidx.compose.foundation.text.input.TextFieldState",
+            "androidx.compose.foundation.text.input.TextFieldStateKt",
+            "python.multiplatform.compose.RememberSaveableKt",
+        ),
+    )
+}
+
+// The walker also writes composable thunks as bytecode (build/generated/pythonComposableThunks/desktopMain).
+// python-multiplatform's bindings plugin puts that directory on desktopRuntimeOnly, which `run` uses, but
+// Compose's createDistributable packages jars only, so the packaged app (desktop-e2e) failed with
+// NoClassDefFoundError on `ArtifactFragment_..._Thunks`. Until that plugin packages them, the desktop jar
+// carries them (reported to python-multiplatform, 2026-12-09).
+tasks.withType<Jar>().matching { it.name == "desktopJar" }.configureEach {
+    dependsOn("generatePythonArtifactBindings")
+    from(layout.buildDirectory.dir("generated/pythonComposableThunks/desktopMain"))
 }
 
 kotlin {

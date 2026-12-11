@@ -17,24 +17,35 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: thisisthepy/pypackpack
           ref: develop
           path: .ci/pypackpack
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: thisisthepy/python-multiplatform
           ref: develop
           path: .ci/python-multiplatform
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/cache@v4
+      - uses: gradle/actions/setup-gradle@v6
+      # Maven Central rate-limits shared runner IPs with HTTP 429 (Test run 48662317325 and its re-run:
+      # gson 2.10.1 for pypackpack's foojay-resolver). Gradle's repository access retries a 429, but only
+      # 3 attempts 1 s and 2 s apart; 6 attempts from 5 s wait up to 155 s (checked locally against a
+      # server that always answers 429, Gradle 8.11.1 and 9.4.1). GRADLE_USER_HOME's gradle.properties
+      # reaches every build the job runs (pypackpack, toolchain, usage-example, python-multiplatform).
+      - name: Gradle retries rate-limited downloads longer
+        run: |
+          printf '%s\n' \
+            'systemProp.org.gradle.internal.repository.max.tentatives=6' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=5000' \
+            >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/cache@v6
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('usage-example/gradle/libs.versions.toml') }}
@@ -45,7 +56,11 @@ jobs:
           ./gradlew :toolchain:publishToMavenLocal --console=plain
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishIosSimulatorArm64PublicationToMavenLocal \
+            :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compiler-plugin:publishToMavenLocal \
             :python-multiplatform-ksp:publishToMavenLocal \
             :python-multiplatform:downloadPython_ios --console=plain)
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)
@@ -88,6 +103,7 @@ jobs:
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
+          echo "UDID=$udid" >> "$GITHUB_ENV"
           for i in $(seq 1 60); do
             xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q com.apple.SpringBoard && break
             sleep 5
@@ -116,3 +132,8 @@ jobs:
             *.app/python-multiplatform-home/*) echo "stdlib from the app: $stdlib" ;;
             *) echo "stdlib not from the app: '$stdlib'"; exit 1 ;;
           esac
+
+      - name: Live connection M3 (dev agent through the simulator's loopback, M1 scenarios, hot reload)
+        # toolchain#150 M3: the debug .app's marker carries the agent's port and token; the simulator shares the
+        # runner's loopback, so build/pythonDevAgent/ios.json connects as it is.
+        run: bash .github/scripts/live/m3_ios.sh
