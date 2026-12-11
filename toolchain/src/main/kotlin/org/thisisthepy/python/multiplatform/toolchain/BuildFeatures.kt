@@ -15,6 +15,12 @@ const val COMPOSE_PYTHON_PROPERTY = "python.compose.pythonxCompose"
 /** Gradle property naming the `python-multiplatform-compose` Maven coordinate, `group:artifact:version`. */
 const val COMPOSE_KOTLIN_PROPERTY = "python.compose.kotlinModule"
 
+/** Gradle property naming the Kotlin Multiplatform source set [COMPOSE_KOTLIN_PROPERTY] goes to; default [COMPOSE_KOTLIN_DEFAULT_SOURCE_SET]. */
+const val COMPOSE_KOTLIN_SOURCE_SET_PROPERTY = "python.compose.kotlinSourceSet"
+
+/** Where the Kotlin half goes when [COMPOSE_KOTLIN_SOURCE_SET_PROPERTY] is not set. */
+const val COMPOSE_KOTLIN_DEFAULT_SOURCE_SET = "commonMain"
+
 /** The pip distribution `compose = true` installs. */
 const val PYTHONX_COMPOSE = "pythonx-compose"
 
@@ -132,8 +138,8 @@ sealed class ComposeKotlinDependency {
     /** `compose = false`: nothing to add. */
     object None : ComposeKotlinDependency()
 
-    /** Add [coordinate] to Kotlin Multiplatform `commonMain`'s `implementation`. */
-    data class Add(val coordinate: String) : ComposeKotlinDependency()
+    /** Add [coordinate] to the `implementation` dependencies of the Kotlin Multiplatform source set [sourceSet]. */
+    data class Add(val coordinate: String, val sourceSet: String = COMPOSE_KOTLIN_DEFAULT_SOURCE_SET) : ComposeKotlinDependency()
 
     /** No Kotlin Multiplatform plugin, so there is no `commonMain` to add to; [reason] is logged. */
     data class Skipped(val reason: String) : ComposeKotlinDependency()
@@ -141,8 +147,10 @@ sealed class ComposeKotlinDependency {
 
 /**
  * Decides the Kotlin half of `compose = true`: the `python-multiplatform-compose` host entry point,
- * at the [COMPOSE_KOTLIN_PROPERTY] coordinate [kotlinModule], added to `commonMain`'s
- * `implementation`.
+ * at the [COMPOSE_KOTLIN_PROPERTY] coordinate [kotlinModule], added to the `implementation` of the
+ * source set [kotlinSourceSet] names ([COMPOSE_KOTLIN_SOURCE_SET_PROPERTY]; missing or blank is
+ * `commonMain`), which must be one of [sourceSetNames]. The module publishes no iOS or wasm variant yet,
+ * so a project with those targets names its desktop or Android source set (toolchain#150).
  *
  * **A missing or malformed coordinate throws, and `PythonPlugin.apply` calls this in
  * `afterEvaluate`, so it fails configuration.** That is the narrowest place available. A dependency
@@ -163,6 +171,8 @@ fun resolveComposeKotlinDependency(
     compose: Boolean,
     kotlinMultiplatformApplied: Boolean,
     kotlinModule: String?,
+    kotlinSourceSet: String? = null,
+    sourceSetNames: Set<String> = setOf(COMPOSE_KOTLIN_DEFAULT_SOURCE_SET),
 ): ComposeKotlinDependency {
     if (!compose) return ComposeKotlinDependency.None
     if (!kotlinMultiplatformApplied) {
@@ -187,5 +197,11 @@ fun resolveComposeKotlinDependency(
         "'$COMPOSE_KOTLIN_PROPERTY' is '$value'; it must be a Maven coordinate group:artifact:version " +
             "of python-multiplatform-compose."
     }
-    return ComposeKotlinDependency.Add(value)
+    val sourceSet = kotlinSourceSet?.trim().orEmpty().ifEmpty { COMPOSE_KOTLIN_DEFAULT_SOURCE_SET }
+    require(sourceSet in sourceSetNames) {
+        "'$COMPOSE_KOTLIN_SOURCE_SET_PROPERTY' is '$sourceSet', but this project has no Kotlin Multiplatform " +
+            "source set of that name; python-multiplatform-compose would be added nowhere. Source sets: " +
+            sourceSetNames.sorted().joinToString(", ") + "."
+    }
+    return ComposeKotlinDependency.Add(value, sourceSet)
 }

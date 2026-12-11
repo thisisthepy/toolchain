@@ -50,6 +50,17 @@ jobs:
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v6
+      # Maven Central rate-limits shared runner IPs with HTTP 429 (Test run 48662317325 and its re-run:
+      # gson 2.10.1 for pypackpack's foojay-resolver). Gradle's repository access retries a 429, but only
+      # 3 attempts 1 s and 2 s apart; 6 attempts from 5 s wait up to 155 s (checked locally against a
+      # server that always answers 429, Gradle 8.11.1 and 9.4.1). GRADLE_USER_HOME's gradle.properties
+      # reaches every build the job runs (pypackpack, toolchain, usage-example, python-multiplatform).
+      - name: Gradle retries rate-limited downloads longer
+        run: |
+          printf '%s\n' \
+            'systemProp.org.gradle.internal.repository.max.tentatives=6' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=5000' \
+            >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
 
       - uses: actions/setup-python@v7
         with:
@@ -141,6 +152,17 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+      # Maven Central rate-limits shared runner IPs with HTTP 429 (Test run 48662317325 and its re-run:
+      # gson 2.10.1 for pypackpack's foojay-resolver). Gradle's repository access retries a 429, but only
+      # 3 attempts 1 s and 2 s apart; 6 attempts from 5 s wait up to 155 s (checked locally against a
+      # server that always answers 429, Gradle 8.11.1 and 9.4.1). GRADLE_USER_HOME's gradle.properties
+      # reaches every build the job runs (pypackpack, toolchain, usage-example, python-multiplatform).
+      - name: Gradle retries rate-limited downloads longer
+        run: |
+          printf '%s\n' \
+            'systemProp.org.gradle.internal.repository.max.tentatives=6' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=5000' \
+            >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
@@ -148,7 +170,7 @@ jobs:
 
       # usage-example applies three things from mavenLocal: packpack (through the plugin), the
       # toolchain plugin, and python-multiplatform's library and bindings plugin. Versions pinned in
-      # usage-example/gradle/libs.versions.toml (3.15.0-alpha03).
+      # usage-example/gradle/libs.versions.toml (3.15.0).
       - name: Publish packpack, the toolchain plugin and python-multiplatform to mavenLocal
         run: |
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)
@@ -158,6 +180,8 @@ jobs:
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal \
             :python-multiplatform-ksp:publishToMavenLocal --console=plain)
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)
 
@@ -249,6 +273,17 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+      # Maven Central rate-limits shared runner IPs with HTTP 429 (Test run 48662317325 and its re-run:
+      # gson 2.10.1 for pypackpack's foojay-resolver). Gradle's repository access retries a 429, but only
+      # 3 attempts 1 s and 2 s apart; 6 attempts from 5 s wait up to 155 s (checked locally against a
+      # server that always answers 429, Gradle 8.11.1 and 9.4.1). GRADLE_USER_HOME's gradle.properties
+      # reaches every build the job runs (pypackpack, toolchain, usage-example, python-multiplatform).
+      - name: Gradle retries rate-limited downloads longer
+        run: |
+          printf '%s\n' \
+            'systemProp.org.gradle.internal.repository.max.tentatives=6' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=5000' \
+            >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
@@ -263,7 +298,11 @@ jobs:
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
-            :python-multiplatform-ksp:publishToMavenLocal --console=plain)
+            :python-multiplatform-ksp:publishToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal --console=plain)
+          # python-multiplatform-compose: usage-example sets compose = true with its Kotlin half in desktopMain
+          # (toolchain#150, Decision 19 (a), team lead 2026-12-09); the window scenarios need it.
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)
 
       - name: Package the desktop app
@@ -307,7 +346,7 @@ jobs:
           app_pid=$!
           for i in $(seq 1 90); do grep -q 'dev agent: listening' app.log && break; sleep 1; done
           grep -q 'dev agent: listening' app.log || { echo "the app's dev agent never started"; cat app.log; exit 1; }
-          uv run --no-project --python 3.13 --with ipykernel --with jupyter_client python ../.github/scripts/live/m1_scenarios.py "$connection" \
+          uv run --no-project --python 3.13 --with ipykernel --with jupyter_client python ../.github/scripts/live/m1_scenarios.py "$connection" --window \
             || { cat app.log; kill "$app_pid" || true; exit 1; }
           bash ../.github/scripts/live/hot_reload_check.sh e2e "$connection" || { cat app.log; kill "$app_pid" || true; exit 1; }
           kill "$app_pid" || true
@@ -344,6 +383,17 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+      # Maven Central rate-limits shared runner IPs with HTTP 429 (Test run 48662317325 and its re-run:
+      # gson 2.10.1 for pypackpack's foojay-resolver). Gradle's repository access retries a 429, but only
+      # 3 attempts 1 s and 2 s apart; 6 attempts from 5 s wait up to 155 s (checked locally against a
+      # server that always answers 429, Gradle 8.11.1 and 9.4.1). GRADLE_USER_HOME's gradle.properties
+      # reaches every build the job runs (pypackpack, toolchain, usage-example, python-multiplatform).
+      - name: Gradle retries rate-limited downloads longer
+        run: |
+          printf '%s\n' \
+            'systemProp.org.gradle.internal.repository.max.tentatives=6' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=5000' \
+            >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
       - uses: astral-sh/setup-uv@v10.4.0
 
       - name: Publish packpack, the toolchain plugin and python-multiplatform (Android too)
@@ -352,7 +402,10 @@ jobs:
           ./gradlew :toolchain:publishToMavenLocal --console=plain
           (cd .ci/python-multiplatform && ./gradlew \
             :python-multiplatform:publishAndroidReleasePublicationToMavenLocal \
+            :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
+            :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
+            :python-multiplatform-compose:publishKotlinMultiplatformPublicationToMavenLocal \
             :python-multiplatform-ksp:publishToMavenLocal --console=plain)
           (cd .ci/python-multiplatform && ./gradlew -p python-multiplatform-gradle-plugin publishToMavenLocal --console=plain)
 
