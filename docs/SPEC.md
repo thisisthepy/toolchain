@@ -787,8 +787,11 @@ with a warning.*
 **partial**.*
 
 ### 1.19 Publishing the plugin
-Source: toolchain#97, #116. **Status: partial**: prepared and rehearsed; nothing is uploaded, which is the user's
-decision.
+Source: toolchain#97, #116. **Status: partial**: prepared and rehearsed, and `v1.0.0` is tagged (2026-12-11), but
+nothing is on Maven Central. The tag's run stopped because packpack 1.0.0 is not on Central, and Central
+publishing is paused until the organisation's monthly file limit resets on 2027-01-01 (owner, relayed by the
+leader 2026-12-11). Until then consumers take 1.0.0 from `mavenLocal()` (`:toolchain:publishToMavenLocal`, or
+Gemstone's `thisisthepy-maven-local` action).
 
 - The plugin is distributed through Maven Central (not the Gradle Plugin Portal), matching `pypackpack` and
   `python-multiplatform`. It publishes `org.thisisthepy.python.multiplatform:toolchain:<version>` with its marker
@@ -817,8 +820,9 @@ decision.
   Central yet; builds `centralBundle` signed with `MAVEN_GPG_PRIVATE_KEY` / `MAVEN_GPG_PASSPHRASE`; checks the
   plugin and its marker and `gpg --verify`s every file; and then, in the `maven-central` environment, uploads it
   with `.github/scripts/release/central-upload.sh` (`CENTRAL_TOKEN_USERNAME`, `CENTRAL_TOKEN_PASSWORD`) as
-  `USER_MANAGED`. The script waits for the Portal's validation and fails on `FAILED`; a person then presses
-  Publish. A missing secret stops the job and names it. The four secrets are repository secrets with
+  `AUTOMATIC` (#189, at the leader's request, 2026-12-11): the script waits for the Portal's validation, fails
+  on `FAILED`, and the Portal publishes a validated deployment. A manual run can choose `USER_MANAGED`, which
+  stops at `VALIDATED` until a person presses Publish. A missing secret stops the job and names it. The four secrets are repository secrets with
   python-multiplatform's names (#138): the signing job has no environment, so an environment-only key would
   not reach it.
 - Dry run: a pull request touching the publishing setup (the workflow, `.github/scripts/maven/`,
