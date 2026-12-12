@@ -276,9 +276,10 @@ history removing.
 - `usage-example` resolves the plugin **by Maven coordinate from `mavenLocal()`**, not through
   `includeBuild`. After changing `:toolchain`, run `:toolchain:publishToMavenLocal` before building
   `usage-example`, or you are testing the previous plugin.
-- `usage-example` is a separate build on python-multiplatform's toolchain (Kotlin 2.4.20-Beta2, Compose
-  1.11.1, AGP 8.10.1, Gradle 8.11.1), because a Kotlin 2.1 compiler cannot read python-multiplatform's
-  klibs. The plugin itself stays on this build's Kotlin for its consumers; do not bump it to match.
+- `usage-example` is a separate build on python-multiplatform's toolchain (Kotlin 2.4.20, the fork's
+  Compose 1.13.0-rc01-ext.2, AGP 9.2.0, compileSdk 37.1), because a Kotlin 2.1 compiler cannot read
+  python-multiplatform's klibs. It runs with this repository's wrapper, Gradle 9.5.0: Compose 1.13's
+  Android artifacts need AGP 9.1.0 or later, and that needs Gradle 9.3.1 or later. The plugin itself stays on this build's Kotlin for its consumers; do not bump it to match.
 
 ## 16. Building and testing
 

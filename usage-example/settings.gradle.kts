@@ -22,11 +22,12 @@ pluginManagement {
             }
         }
         gradlePluginPortal()
+        // Everything thisisthepy builds comes from mavenLocal here, the fork's Compose Gradle plugins
+        // (1.13.0-rc01-ext.2) included: Maven Central does not carry that version of them
+        // (python-multiplatform#349). CI builds them with python-multiplatform's compose-plugins-local action.
         mavenLocal {
             content {
                 includeGroupAndSubgroups("org.thisisthepy")
-                excludeGroupAndSubgroups("org.thisisthepy.compose")
-                excludeGroupAndSubgroups("org.thisisthepy.kotlin")
             }
         }
     }
@@ -53,7 +54,11 @@ dependencyResolutionManagement {
         mavenLocal {
             content {
                 includeGroupAndSubgroups("org.thisisthepy")
-                excludeGroupAndSubgroups("org.thisisthepy.compose")
+                // The fork's Compose libraries (`org.thisisthepy.compose.<module>`) come from Maven
+                // Central. The group `org.thisisthepy.compose` itself stays here: the Compose plugin's
+                // checkRuntime resolves its `gradle-plugin-internal-jdk-version-probe` from the project's
+                // repositories, at the plugin's version, which only mavenLocal has.
+                excludeGroupByRegex("org\\.thisisthepy\\.compose\\..*")
                 excludeGroupAndSubgroups("org.thisisthepy.kotlin")
             }
         }
