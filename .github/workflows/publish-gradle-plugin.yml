@@ -7,8 +7,9 @@ name: Publish the Gradle plugin
 #
 # - A pushed tag `v<toolchainVersion>` builds, signs with the release key, checks the plugin and its
 #   marker (.github/scripts/maven/check_central_bundle.py --plugin-id, gpg --verify) and uploads the
-#   bundle as USER_MANAGED (.github/scripts/release/central-upload.sh): the Portal validates it and
-#   waits until a person presses Publish or Drop. The plugin's POM depends on packpack, so a release
+#   bundle as AUTOMATIC (.github/scripts/release/central-upload.sh): the Portal validates it and
+#   publishes it (#189). A manual run can choose USER_MANAGED instead, which waits in the Portal until a
+#   person presses Publish or Drop. The plugin's POM depends on packpack, so a release
 #   stops while packpackVersion is not on Maven Central (pypackpack publish-maven.yml goes first).
 # - A pull request that touches the publishing setup, and a manual run, are dry runs: packpack comes
 #   from pypackpack's develop when Central does not have it, the bundle is signed with a key made in
@@ -42,8 +43,8 @@ on:
       publishing_type:
         description: 'USER_MANAGED waits in the Central Portal for someone to press Publish; AUTOMATIC publishes once validated'
         type: choice
-        options: [USER_MANAGED, AUTOMATIC]
-        default: USER_MANAGED
+        options: [AUTOMATIC, USER_MANAGED]
+        default: AUTOMATIC
 
 permissions:
   contents: read
@@ -177,11 +178,11 @@ jobs:
           name: central-bundle
           path: ${{ runner.temp }}
 
-      - name: Upload (USER_MANAGED unless chosen otherwise; press Publish in the Portal)
+      - name: Upload (AUTOMATIC unless a manual run chooses USER_MANAGED)
         env:
           CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
-          TYPE: ${{ inputs.publishing_type || 'USER_MANAGED' }}
+          TYPE: ${{ inputs.publishing_type || 'AUTOMATIC' }}
         run: |
           set -euo pipefail
           version=$(sed -n 's/^toolchainVersion=//p' gradle.properties)
