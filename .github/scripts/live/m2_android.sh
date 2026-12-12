@@ -7,7 +7,7 @@ set -euo pipefail
 cd usage-example
 connection=build/pythonDevAgent/android.json
 [ -f "$connection" ] || { echo "no $connection: the debug build did not stage the dev-agent request"; exit 1; }
-unzip -p "$(find build/outputs/apk/debug -name '*.apk' | head -n 1)" assets/python/python_multiplatform_devagent.enable \
+unzip -p "$(find androidApp/build/outputs/apk/debug -name '*.apk' | head -n 1)" assets/python/python_multiplatform_devagent.enable \
   | grep -Eq '^port=[0-9]+;token=[A-Za-z0-9_-]{43,}$' || { echo "the APK's marker carries no agent request"; exit 1; }
 ../gradlew connectPythonAndroid --console=plain
 adb shell am force-stop org.thisisthepy.python.multiplatform.toolchain.example

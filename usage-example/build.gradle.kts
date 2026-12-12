@@ -10,7 +10,8 @@ version = "1.0.0"
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.application)
+    alias(libs.plugins.android.application).apply(false)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.native.desktop).apply(false)
     alias(libs.plugins.compose.compiler)
@@ -84,6 +85,9 @@ python {
 // composables pythonx-compose calls are bound into Python: python-multiplatform's artefact walker over the
 // desktop classpath, the list its notebook-e2e fixture uses minus the fork's design systems.
 pythonBindings {
+    // Stated since toolchain#193: the bindings plugin infers `app` from `com.android.application`, which
+    // `:androidApp` applies now. This module still holds the generated table.
+    role.set("app")
     artifactConfiguration.set("desktopCompileClasspath")
     artifactSourceSet.set("desktopMain")
     artifactIncludePackages.set(
@@ -115,7 +119,17 @@ tasks.withType<Jar>().matching { it.name == "desktopJar" }.configureEach {
 }
 
 kotlin {
-    androidTarget {
+    // The Android half as a library: AGP 9 does not apply `com.android.application` beside the Kotlin
+    // Multiplatform plugin, so the application is `:androidApp` (toolchain#193). The Python plugin puts the
+    // staged payload into this library's assets and native libraries, and turns `androidResources` on for it.
+    android {
+        namespace = "$group.toolchain.example.shared"
+        // 37.1: Compose 1.13's Android artifacts ask for it in their AAR metadata.
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+        }
+        minSdk = libs.versions.android.minSdk.get().toInt()
+
         @OptIn(ExperimentalKotlinGradlePluginApi::class)
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
@@ -195,40 +209,6 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
         }
     }
-}
-
-android {
-    namespace = "$group.toolchain.example"
-    // 37.1: Compose 1.13's Android artifacts ask for it in their AAR metadata.
-    compileSdk {
-        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
-    }
-
-    defaultConfig {
-        applicationId = "$group.toolchain.example"
-        minSdk = libs.versions.android.minSdk.get().toInt()
-        targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = version as String
-    }
-    packaging {
-        resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        }
-    }
-    buildTypes {
-        getByName("release") {
-            isMinifyEnabled = false
-        }
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
-}
-
-dependencies {
-    debugImplementation(compose.uiTooling)
 }
 
 compose.desktop {
