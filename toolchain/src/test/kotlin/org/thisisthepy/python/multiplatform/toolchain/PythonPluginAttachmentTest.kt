@@ -59,8 +59,10 @@ class PythonPluginAttachmentTest {
         project.pluginManager.apply("org.thisisthepy.python.multiplatform")
         project.pluginManager.apply("com.android.application")
 
-        val android = project.extensions.getByType(com.android.build.gradle.BaseExtension::class.java)
-        val assetDirs = android.sourceSets.getByName("main").assets.srcDirs.map { it.canonicalFile }
+        // AGP 9's DSL (`com.android.build.gradle.BaseExtension` is not registered any more): a source directory
+        // set lists what it was given as paths.
+        val android = project.extensions.getByType(com.android.build.api.dsl.ApplicationExtension::class.java)
+        val assetDirs = android.sourceSets.getByName("main").assets.directories.map { project.file(it).canonicalFile }
 
         val stagedRoot = PythonStagingPlatform.ANDROID.rootIn(project.layout.buildDirectory.get().asFile)
         assertTrue(
@@ -77,8 +79,8 @@ class PythonPluginAttachmentTest {
         project.pluginManager.apply("org.thisisthepy.python.multiplatform")
         project.pluginManager.apply("com.android.application")
 
-        val android = project.extensions.getByType(com.android.build.gradle.BaseExtension::class.java)
-        val jniLibDirs = android.sourceSets.getByName("main").jniLibs.srcDirs.map { it.canonicalFile }
+        val android = project.extensions.getByType(com.android.build.api.dsl.ApplicationExtension::class.java)
+        val jniLibDirs = android.sourceSets.getByName("main").jniLibs.directories.map { project.file(it).canonicalFile }
         val root = androidRuntimeLibrariesRoot(project.layout.buildDirectory.get().asFile)
         assertTrue(root.canonicalFile in jniLibDirs, "android.sourceSets.main.jniLibs does not contain $root: $jniLibDirs")
 

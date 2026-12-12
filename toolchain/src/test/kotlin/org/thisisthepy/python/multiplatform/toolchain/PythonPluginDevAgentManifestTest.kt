@@ -109,7 +109,7 @@ class PythonPluginDevAgentManifestTest {
                 .addFlavorAndBuildTypeManifest(overlay)
                 .merge()
             assertTrue(report.result.isSuccess, "merge failed (app declares it: $appDeclaresIt): ${report.javaClass.getMethod("getLoggingRecords").invoke(report)}")
-            val merged = report.getMergedDocument(MergingReport.MergedManifestKind.MERGED)
+            val merged = report.getMergedDocument(MergingReport.MergedManifestKind.MERGED)!!
             assertEquals(1, Regex(Regex.escape("\"$internet\"")).findAll(merged).count(), merged)
         }
     }

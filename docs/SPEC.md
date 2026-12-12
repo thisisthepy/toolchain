@@ -471,12 +471,26 @@ Hand-off to the platform's packaging step:
   itself.
 - Android: the staged root is added to `android.sourceSets.main.assets` (reflectively), so the
   payload is in the APK's `assets/`. **implemented**: `ptest/PythonPluginAttachmentTest.kt` applies the
-  real `com.android.application` (AGP 8.5.2, test classpath only) and checks the staged root is a
+  real `com.android.application` (AGP 9.2.0, test classpath only) and checks the staged root is a
   `main` asset source directory. AGP creates `merge*Assets` only against an Android SDK, which
   `:toolchain:test` does not require, so the CI job `android-e2e` (which has one) checks the rest: in
   `usage-example`'s task graph `mergeDebugAssets` runs after `stagePythonBundleAndroid`, and the built debug APK
   holds `assets/python/example_py/__init__.py` and `assets/python/iniconfig/__init__.py` (toolchain 1.0 scope,
   owner 2026-11-21: no scope cuts).
+- AGP 9's layout (#193; Decision A, team lead 2026-12-13). `com.android.kotlin.multiplatform.library` is a third
+  Android plugin the staging attaches to: its module has no `android.sourceSets` and no `preBuild`, so the staged
+  root and the runtime libraries root are added to its one variant with `sources.assets` and `sources.jniLibs`
+  (`addStaticSourceDirectory`, reflectively) and the merge tasks depend on the stage tasks. Assets belong to that
+  plugin's Android resources, off by default, so the plugin sets `androidResources.enable = true` and logs one
+  line. The application that packages the library is another module: the plugin cannot remove `<dir>_*` from its
+  `ignoreAssetsPatterns` (#166 below), so the application's build file writes the pattern, and every
+  `com.android.application` module of the build that still has the entry gets one warning naming the line. The
+  variant has no build type, so the dev agent's INTERNET permission (§1.14) follows the active Python build type
+  alone: a release APK built under the release Python build type has none. That plugin merges its main manifest
+  only (a manifest added to `sources.manifests` never reached the merged one, AGP 9.2.0), so the permission is a
+  transform of the library's merged manifest (`addPythonDevAgentInternetPermission`, `SingleArtifact.MERGED_MANIFEST`),
+  registered only when the active Python build type enables hot reload. `usage-example` is this layout
+  (the root project and `:androidApp`). `ptest/PythonPluginKotlinMultiplatformAndroidTest.kt` (real AGP).
 - Android asset directories starting with `_` (#166; Decision (a), team lead 2026-11-27). AGP's default
   `ignoreAssetsPatterns` (`!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~`, sdk-common's
   `PatternBasedFileFilter`, AGP 8.5) has `<dir>_*`, so `merge*Assets` dropped every staged Python directory whose

@@ -66,3 +66,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "usage-example"
+// The Android application; the root project is the Kotlin Multiplatform library it depends on (toolchain#193).
+include(":androidApp")
