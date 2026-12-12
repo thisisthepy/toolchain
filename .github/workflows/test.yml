@@ -83,6 +83,13 @@ jobs:
           ref: develop
           path: .ci/python-multiplatform
 
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        if: matrix.task == 'test'
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: The TypedPython gate's wheels
         if: matrix.task == 'test'
         run: |
@@ -171,6 +178,12 @@ jobs:
       # usage-example applies three things from mavenLocal: packpack (through the plugin), the
       # toolchain plugin, and python-multiplatform's library and bindings plugin. Versions pinned in
       # usage-example/gradle/libs.versions.toml (3.15.0).
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: Publish packpack, the toolchain plugin and python-multiplatform to mavenLocal
         run: |
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)
@@ -289,6 +302,12 @@ jobs:
           python-version: "3.15"
       - uses: astral-sh/setup-uv@v10.4.0
 
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: Publish packpack, the toolchain plugin and python-multiplatform to mavenLocal
         run: |
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)
@@ -395,6 +414,12 @@ jobs:
             'systemProp.org.gradle.internal.repository.initial.backoff=5000' \
             >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
       - uses: astral-sh/setup-uv@v10.4.0
+
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
 
       - name: Publish packpack, the toolchain plugin and python-multiplatform (Android too)
         run: |
