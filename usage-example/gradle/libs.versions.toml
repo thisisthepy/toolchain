@@ -2,15 +2,18 @@
 # python-multiplatform's toolchain (its gradle/libs.versions.toml), not the toolchain plugin's.
 # The plugin itself (../toolchain) stays on its own Kotlin for its consumers.
 [versions]
-agp = "8.10.1"
-android-compileSdk = "36"
+agp = "9.2.0"
+android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "34"
 androidx-activityCompose = "1.12.4"
-androidx-lifecycle = "2.11.0-beta01"
-compose-multiplatform = "1.11.1-ext.2"
-compose-plugin = "1.11.1-ext.3"
-kotlin = "2.4.20-Beta2"
+# androidx Lifecycle as the fork's 1.13.0-rc01-ext.2 modules depend on it (python-multiplatform#349).
+androidx-lifecycle = "2.11.0"
+# The Compose python-multiplatform 3.15.0 is built against: its python-multiplatform-compose brings the
+# fork's 1.13 desktop and skiko, and an older Compose here ends in a skiko version conflict.
+compose-multiplatform = "1.13.0-rc01-ext.2"
+compose-plugin = "1.13.0-rc01-ext.2"
+kotlin = "2.4.20"
 kotlinx-coroutines = "1.10.1"
 # python-multiplatform's library, KSP and bindings plugin share one version (its #70, #95, #318, #333).
 # Keep it equal to the toolchain plugin's DEFAULT_TYPEDPYTHON_GATE.
@@ -20,8 +23,8 @@ toolchain = "1.0.0"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activityCompose" }
-androidx-lifecycle-viewmodel = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-viewmodel", version.ref = "androidx-lifecycle" }
-androidx-lifecycle-runtime-compose = { group = "org.jetbrains.androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
+androidx-lifecycle-viewmodel = { group = "androidx.lifecycle", name = "lifecycle-viewmodel", version.ref = "androidx-lifecycle" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
 kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
 python-multiplatform = { module = "org.thisisthepy:python-multiplatform", version.ref = "python-multiplatform" }
 

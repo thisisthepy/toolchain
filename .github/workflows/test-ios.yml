@@ -50,6 +50,12 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('usage-example/gradle/libs.versions.toml') }}
 
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: Publish packpack, the toolchain plugin and python-multiplatform (iOS simulator)
         run: |
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)

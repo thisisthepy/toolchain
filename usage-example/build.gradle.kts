@@ -169,15 +169,18 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
-            // `components-resources` stays at 1.11.1 under `org.jetbrains.compose.components`
-            // (not published under `org.thisisthepy.compose`), so exclude its transitive upstream
-            // `org.jetbrains.compose.{runtime,foundation,ui}` to avoid pulling a second Compose copy.
-            implementation(compose.components.resources) {
-                exclude(group = "org.jetbrains.compose.runtime")
-                exclude(group = "org.jetbrains.compose.foundation")
-                exclude(group = "org.jetbrains.compose.ui")
+            // JetBrains' `components-*` modules (not published under `org.thisisthepy.compose`) name
+            // JetBrains' Compose modules, a second Compose next to the fork's: on Android the manifest
+            // merger stops on the namespaces the two share. Left out by hand, because the plugin at
+            // 1.13.0-rc01-ext.2 does not replace them yet (compose-multiplatform-extended#78 does).
+            for (components in listOf(compose.components.resources, compose.components.uiToolingPreview)) {
+                implementation(components) {
+                    exclude(group = "org.jetbrains.compose.runtime")
+                    exclude(group = "org.jetbrains.compose.foundation")
+                    exclude(group = "org.jetbrains.compose.animation")
+                    exclude(group = "org.jetbrains.compose.ui")
+                }
             }
-            implementation(compose.components.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtime.compose)
         }
@@ -196,7 +199,10 @@ kotlin {
 
 android {
     namespace = "$group.toolchain.example"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    // 37.1: Compose 1.13's Android artifacts ask for it in their AAR metadata.
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "$group.toolchain.example"
