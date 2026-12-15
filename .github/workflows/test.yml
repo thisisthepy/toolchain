@@ -426,7 +426,7 @@ jobs:
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)
           ./gradlew :toolchain:publishToMavenLocal --console=plain
           (cd .ci/python-multiplatform && ./gradlew \
-            :python-multiplatform:publishAndroidReleasePublicationToMavenLocal \
+            :python-multiplatform:publishAndroidPublicationToMavenLocal \
             :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
             :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
