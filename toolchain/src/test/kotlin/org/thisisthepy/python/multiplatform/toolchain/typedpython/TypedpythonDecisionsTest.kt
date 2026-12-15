@@ -86,8 +86,25 @@ class TypedpythonDecisionsTest {
 
     @Test
     fun `the gate venv is created for the wheel's Python without discovering the user's project`() {
-        assertEquals(">=3.13", TYPEDPYTHON_PYTHON_REQUEST)
+        assertEquals(">=3.14", TYPEDPYTHON_PYTHON_REQUEST)
         assertEquals(listOf("no-project", "clear"), typedpythonVenvOptions().keys.toList())
+    }
+
+    @Test
+    fun `a gate venv of a Python older than the wheel's request is created again`() {
+        val root = kotlin.io.path.createTempDirectory("tpvenv").toFile()
+        try {
+            val venv = File(root, "venv").apply { mkdirs() }
+            assertEquals(false, typedpythonVenvPythonFits(venv))                 // (no pyvenv.cfg)
+            File(venv, "pyvenv.cfg").writeText("home = /x\nversion_info = 3.13.17\n")
+            assertEquals(false, typedpythonVenvPythonFits(venv))
+            File(venv, "pyvenv.cfg").writeText("home = /x\nversion_info = 3.14.2\n")
+            assertEquals(true, typedpythonVenvPythonFits(venv))
+            File(venv, "pyvenv.cfg").writeText("home = /x\nversion_info = 3.15.0\n")
+            assertEquals(true, typedpythonVenvPythonFits(venv))
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
