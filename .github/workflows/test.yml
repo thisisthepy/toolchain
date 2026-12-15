@@ -83,6 +83,13 @@ jobs:
           ref: develop
           path: .ci/python-multiplatform
 
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        if: matrix.task == 'test'
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: The TypedPython gate's wheels
         if: matrix.task == 'test'
         run: |
@@ -171,6 +178,12 @@ jobs:
       # usage-example applies three things from mavenLocal: packpack (through the plugin), the
       # toolchain plugin, and python-multiplatform's library and bindings plugin. Versions pinned in
       # usage-example/gradle/libs.versions.toml (3.15.0).
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: Publish packpack, the toolchain plugin and python-multiplatform to mavenLocal
         run: |
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)
@@ -289,6 +302,12 @@ jobs:
           python-version: "3.15"
       - uses: astral-sh/setup-uv@v10.4.0
 
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: Publish packpack, the toolchain plugin and python-multiplatform to mavenLocal
         run: |
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)
@@ -396,12 +415,18 @@ jobs:
             >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties"
       - uses: astral-sh/setup-uv@v10.4.0
 
+      # python-multiplatform's build applies the fork's Compose Gradle plugins 1.13.0-rc01-ext.2, which
+      # Maven Central does not carry (python-multiplatform#349). Its own action builds them into
+      # mavenLocal from compose-multiplatform-extended, cached per commit.
+      - name: The fork's Compose Gradle plugins in mavenLocal
+        uses: thisisthepy/python-multiplatform/.github/actions/compose-plugins-local@develop
+
       - name: Publish packpack, the toolchain plugin and python-multiplatform (Android too)
         run: |
           (cd .ci/pypackpack && ./gradlew :packpack:publishToMavenLocal --console=plain)
           ./gradlew :toolchain:publishToMavenLocal --console=plain
           (cd .ci/python-multiplatform && ./gradlew \
-            :python-multiplatform:publishAndroidReleasePublicationToMavenLocal \
+            :python-multiplatform:publishAndroidPublicationToMavenLocal \
             :python-multiplatform:publishDesktopPublicationToMavenLocal \
             :python-multiplatform:publishKotlinMultiplatformPublicationToMavenLocal \
             :python-multiplatform-compose:publishDesktopPublicationToMavenLocal \
@@ -418,27 +443,31 @@ jobs:
       - name: The asset merge depends on the staging, and the APK carries the payload
         working-directory: usage-example
         run: |
-          ../gradlew mergeDebugAssets --dry-run --console=plain > graph.log
+          ../gradlew :androidApp:mergeDebugAssets --dry-run --console=plain > graph.log
           cat graph.log
           stage=$(grep -n ':stagePythonBundleAndroid ' graph.log | head -n 1 | cut -d: -f1)
-          merge=$(grep -n ':mergeDebugAssets ' graph.log | head -n 1 | cut -d: -f1)
+          merge=$(grep -n ':androidApp:mergeDebugAssets ' graph.log | head -n 1 | cut -d: -f1)
           [ -n "$stage" ] && [ -n "$merge" ] && [ "$stage" -lt "$merge" ] || { echo "mergeDebugAssets does not run after stagePythonBundleAndroid"; exit 1; }
-          apk=$(find build/outputs/apk/debug -name '*.apk' | head -n 1)
+          apk=$(find androidApp/build/outputs/apk/debug -name '*.apk' | head -n 1)
           unzip -l "$apk" > apk.txt
           grep -q 'assets/python/example_py/__init__.py' apk.txt || { echo "example_py is not in the APK's assets"; exit 1; }
           grep -q 'assets/python/iniconfig/__init__.py' apk.txt || { echo "iniconfig is not in the APK's assets"; exit 1; }
           # toolchain#166: AGP's default ignoreAssetsPatterns drops directories starting with `_` (numpy's _core).
           grep -q 'assets/python/example_py/_private/__init__.py' apk.txt || { echo "the _-prefixed package example_py/_private is not in the APK's assets"; exit 1; }
           # #155: nothing in this payload needs libc++_shared.so, so the plugin's jniLibs root is created and empty.
-          ../gradlew mergeDebugJniLibFolders --dry-run --console=plain > jni-graph.log
-          grep -q ':stagePythonAndroidRuntimeLibraries ' jni-graph.log || { echo "mergeDebugJniLibFolders does not run stagePythonAndroidRuntimeLibraries"; exit 1; }
+          # #193: the root lives in the library, whose native libraries reach the application's mergeDebugNativeLibs
+          # (the application's mergeDebugJniLibFolders reads its own directories only).
+          ../gradlew :androidApp:mergeDebugNativeLibs --dry-run --console=plain > jni-graph.log
+          grep -q ':stagePythonAndroidRuntimeLibraries ' jni-graph.log || { echo "mergeDebugNativeLibs does not run stagePythonAndroidRuntimeLibraries"; exit 1; }
           [ -d build/pythonStaging/androidJniLibs ] || { echo "stagePythonAndroidRuntimeLibraries did not run"; exit 1; }
           [ -z "$(find build/pythonStaging/androidJniLibs -type f)" ] || { echo "the plugin packaged runtime libraries nothing needs"; find build/pythonStaging/androidJniLibs -type f; exit 1; }
           # #162: the debug build carries the dev agent, so its merged manifest has INTERNET (an agent cannot listen
-          # without it); the release manifest gets none from the plugin (usage-example declares none itself).
-          ../gradlew processReleaseMainManifest --console=plain
-          debug_manifest=build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
-          release_manifest=build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          # without it). #193: the manifest comes with the Kotlin Multiplatform library, whose one variant follows
+          # the active Python build type, so the release manifest is merged under the release Python build type,
+          # which enables no hot reload, and gets none (usage-example declares none itself).
+          ../gradlew :androidApp:processReleaseMainManifest -Ppython.buildType=release --console=plain
+          debug_manifest=androidApp/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml
+          release_manifest=androidApp/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
           grep -q '"android.permission.INTERNET"' "$debug_manifest" || { echo "the debug manifest has no INTERNET"; cat "$debug_manifest"; exit 1; }
           if grep -q '"android.permission.INTERNET"' "$release_manifest"; then echo "the release manifest has INTERNET"; cat "$release_manifest"; exit 1; fi
 
@@ -459,7 +488,7 @@ jobs:
           # Then live connection M2 (toolchain#150): the APK's marker carries the agent's request,
           # connectPythonAndroid forwards its port, and the M1 scenarios run through the proxy kernel on the device.
           script: |
-            set -eu; apk=$(find usage-example/build/outputs/apk/debug -name '*.apk' | head -n 1); [ -n "$apk" ]; adb install -r "$apk"; adb logcat -c; adb shell am start -W -n org.thisisthepy.python.multiplatform.toolchain.example/.MainActivity --ez python-smoke true; sleep 20; adb logcat -d -s PythonSmoke:V > smoke.log; cat smoke.log; if ! grep 'PYTHON_SMOKE_OK ' smoke.log | grep -q '/data/'; then echo '--- smoke check failed: last 200 logcat lines, all tags ---'; adb logcat -d -t 200 || true; echo '--- crash buffer ---'; adb logcat -d -b crash || true; exit 1; fi
+            set -eu; apk=$(find usage-example/androidApp/build/outputs/apk/debug -name '*.apk' | head -n 1); [ -n "$apk" ]; adb install -r "$apk"; adb logcat -c; adb shell am start -W -n org.thisisthepy.python.multiplatform.toolchain.example/.MainActivity --ez python-smoke true; sleep 20; adb logcat -d -s PythonSmoke:V > smoke.log; cat smoke.log; if ! grep 'PYTHON_SMOKE_OK ' smoke.log | grep -q '/data/'; then echo '--- smoke check failed: last 200 logcat lines, all tags ---'; adb logcat -d -t 200 || true; echo '--- crash buffer ---'; adb logcat -d -b crash || true; exit 1; fi
             bash .github/scripts/live/m2_android.sh
 
   guide:

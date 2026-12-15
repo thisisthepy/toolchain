@@ -64,6 +64,9 @@ dependencies {
     // Same version as `usage-example` (`gradle/libs.versions.toml` `agp`); never on the plugin's
     // own runtime classpath.
     testImplementation("com.android.tools.build:gradle:${libs.versions.agp.get()}")
+    // Test-only as well: AGP 9's `com.android.kotlin.multiplatform.library` (toolchain#193) needs a Kotlin Gradle
+    // plugin newer than the one this plugin compiles against, as any consumer on AGP 9 has. `usage-example`'s.
+    testImplementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
 }
 
 gradlePlugin {
