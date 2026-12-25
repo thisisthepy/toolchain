@@ -80,7 +80,7 @@ Apply the plugin next to Kotlin Multiplatform and point it at a `pypackpack` pac
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.application)
-    id("org.thisisthepy.python.multiplatform") version "1.0.0"
+    id("org.thisisthepy.python.multiplatform") version "1.0.1"
 }
 
 python {

@@ -79,7 +79,7 @@ Kotlin Multiplatform 옆에 플러그인을 적용하고 `pypackpack` 패키지�
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.application)
-    id("org.thisisthepy.python.multiplatform") version "1.0.0"
+    id("org.thisisthepy.python.multiplatform") version "1.0.1"
 }
 
 python {
