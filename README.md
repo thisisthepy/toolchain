@@ -80,7 +80,7 @@ Apply the plugin next to Kotlin Multiplatform and point it at a `pypackpack` pac
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.application)
-    id("org.thisisthepy.python.multiplatform") version "1.0.0"
+    id("org.thisisthepy.python.multiplatform") version "1.0.1"
 }
 
 python {
@@ -100,6 +100,22 @@ python {
 > **iOS, interim:** usage-example's Xcode phase (`usage-example/src/iosMain/install-python-phase.sh`) needs
 > `PYTHON_MULTIPLATFORM_DIR` pointing at a python-multiplatform checkout for `Python.xcframework` and the
 > stdlib, until python-multiplatform#90 ships that wiring in its published plugin.
+
+> **Android on AGP 9:** AGP 9 does not apply `com.android.application` beside the Kotlin Multiplatform
+> plugin, so the shared module applies `com.android.kotlin.multiplatform.library` and the application is a
+> module of its own (`usage-example/androidApp`). Apply this plugin to the shared module only: the Python
+> payload becomes that library's assets and reaches the APK with it. The application module needs one line,
+> which the plugin cannot write from another module and warns about when it is missing:
+>
+> ```kotlin
+> android {
+>     androidResources { ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~" }
+> }
+> ```
+>
+> It is AGP's default without `<dir>_*`, which drops every Python package directory starting with `_`
+> (numpy's `_core`). The dev agent's `INTERNET` permission follows the active Python build type in this
+> layout: build a release APK with `-Ppython.buildType=release`.
 
 Want one bundle per target? Declare platforms and build types:
 
