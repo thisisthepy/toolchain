@@ -29,7 +29,7 @@ Plugin id `org.thisisthepy.python.multiplatform`, implementation class `PythonPl
 Consumers resolve the plugin and its marker (`org.thisisthepy.python.multiplatform:org.thisisthepy.python.multiplatform.gradle.plugin`)
 from Maven Central (`mavenCentral()` in `pluginManagement.repositories`), falling back to `mavenLocal()`
 after `./gradlew :toolchain:publishToMavenLocal` until a version is published (§1.19). The plugin depends on
-`org.thisisthepy.python.multiplatform:packpack:1.0.0`, which this build looks for on Maven Central first
+`org.thisisthepy.python.multiplatform:packpack:1.0.1`, which this build looks for on Maven Central first
 and then in `mavenLocal()`, limited to the `org.thisisthepy` groups.
 
 **Status: implemented**. `plugin/PythonPlugin.kt`; `ptest/PythonPluginApplyTest.kt` applies the
@@ -733,7 +733,7 @@ bundled. Every `buildPython<Variant><BuildType>` and the single host `buildPytho
      --find-links <dir> typedpython==<v> pyrefly==<v>` (`@Input` versions, defaults `0.1.0` and `1.3.2`).
      `<dir>` must hold both wheels for the platform; nothing comes from an index.
   2. The **gate artifact**, by default: the `typedpython-gate` zip python-multiplatform-ksp publishes beside
-     its processor jar, `org.thisisthepy:python-multiplatform-ksp:3.15.0:typedpython-gate@zip`
+     its processor jar, `org.thisisthepy:python-multiplatform-ksp:3.15.0-1:typedpython-gate@zip`
      (`DEFAULT_TYPEDPYTHON_GATE`, the one place its group and version are written; `-Ptypedpython.gate=
      <group:artifact:version>` overrides it). It is resolved leniently from the project's own
      repositories (python-multiplatform's `publishToMavenLocal` puts it in `mavenLocal()`), unzipped into
@@ -801,10 +801,11 @@ with a warning.*
 **partial**.*
 
 ### 1.19 Publishing the plugin
-Source: toolchain#97, #116. **Status: partial**: prepared and rehearsed, and `v1.0.0` is tagged (2026-12-11), but
-nothing is on Maven Central. The tag's run stopped because packpack 1.0.0 is not on Central, and Central
+Source: toolchain#97, #116. **Status: partial**: prepared and rehearsed, but nothing is on Maven Central. The run
+of the tag `v1.0.0` (2026-12-11) stopped because packpack 1.0.0 is not on Central, and Central
 publishing is paused until the organisation's monthly file limit resets on 2027-01-01 (owner, relayed by the
-leader 2026-12-11). Until then consumers take 1.0.0 from `mavenLocal()` (`:toolchain:publishToMavenLocal`, or
+leader 2026-12-11). The first upload is 1.0.1, on packpack 1.0.1: the tree of `v1.0.0` lacks the support for AGP 9
+(#193) and the `typedpythonCheck` fix (#196), and a tag is not moved. Until then consumers take 1.0.1 from `mavenLocal()` (`:toolchain:publishToMavenLocal`, or
 Gemstone's `thisisthepy-maven-local` action).
 
 - The plugin is distributed through Maven Central (not the Gradle Plugin Portal), matching `pypackpack` and
