@@ -164,7 +164,11 @@ tasks.register<Zip>("centralBundle") {
     group = "publishing"
     description = "Zips build/staging-deploy into the bundle the Sonatype Central Portal accepts."
     dependsOn("publishAllPublicationsToStagingRepository")
-    from(layout.buildDirectory.dir("staging-deploy")) { exclude("**/maven-metadata*") }
+    // Central requires .md5 and .sha1, and none for a signature (https://central.sonatype.org/publish/requirements/).
+    // Gradle writes more, and every file counts against the organisation's monthly limit.
+    from(layout.buildDirectory.dir("staging-deploy")) {
+        exclude("**/maven-metadata*", "**/*.sha256", "**/*.sha512", "**/*.asc.md5", "**/*.asc.sha1")
+    }
     archiveFileName.set("central-bundle-${project.version}.zip")
     destinationDirectory.set(layout.buildDirectory.dir("central"))
 }
