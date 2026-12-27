@@ -439,7 +439,7 @@ class PythonPlugin : Plugin<Project> {
             )
 
             val hotReloadTarget = (project.findProperty("python.hotReloadTarget") as? String)?.takeIf { it.isNotBlank() }
-                ?: if (project.plugins.hasPlugin("com.android.application") || project.plugins.hasPlugin("com.android.library")) {
+                ?: if (ANDROID_PLUGIN_IDS.any { project.plugins.hasPlugin(it) }) {
                     PythonStagingPlatform.ANDROID.directoryName
                 } else {
                     "run"
@@ -797,7 +797,7 @@ private fun attachStagingToPackaging(
         ndkPath = resolveAndroidNdk(System.getenv(), readAndroidSdkDir(project.rootDir))?.path
         dependsOn(androidStage)
     }
-    listOf("com.android.application", "com.android.library").forEach { pluginId ->
+    ANDROID_SOURCE_SET_PLUGIN_IDS.forEach { pluginId ->
         project.plugins.withId(pluginId) {
             registerAndroidSourceDirectory(project, "getAssets", androidRoot, "the staged Python payload will not reach the APK")
             registerAndroidSourceDirectory(
@@ -817,6 +817,128 @@ private fun attachStagingToPackaging(
             }.configureEach { dependsOn(runtimeStage) }
         }
     }
+    // toolchain#193: AGP 9's Android target of a Kotlin Multiplatform library has no `android.sourceSets` and no
+    // `preBuild`. Its one variant takes the two directories through the variant API, and the application that
+    // depends on the module gets them with the library.
+    project.plugins.withId(ANDROID_KOTLIN_MULTIPLATFORM_LIBRARY_PLUGIN_ID) {
+        registerAndroidVariantSourceDirectories(
+            project,
+            listOf(
+                Triple("getAssets", androidRoot, "the staged Python payload will not reach the APK"),
+                Triple("getJniLibs", runtimeRoot, "the NDK runtime libraries the staged extensions need will not reach the APK"),
+            ),
+        )
+        project.tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
+            .configureEach { dependsOn(androidStage) }
+        project.tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
+            .configureEach { dependsOn(runtimeStage) }
+        warnAboutApplicationsDroppingUnderscoreDirectories(project)
+    }
+}
+
+/**
+ * toolchain#193 (Decision A, team lead 2026-12-13): the staged payload is this library's assets, and the
+ * application that packages them applies its own `ignoreAssetsPatterns` when it merges. This plugin is not
+ * applied there, so it cannot remove [ANDROID_UNDERSCORE_DIRECTORY_PATTERN] as [keepUnderscoreAssetDirectories]
+ * does in its own module: the application's build file has to. Once every project is evaluated, each
+ * `com.android.application` module of the build whose patterns still hold that entry (AGP's default when it
+ * sets none) gets one warning naming the line to write. Read only, and best effort: a pattern list that cannot
+ * be read says nothing.
+ */
+private fun warnAboutApplicationsDroppingUnderscoreDirectories(project: Project) {
+    project.gradle.projectsEvaluated {
+        project.rootProject.allprojects.filter { it != project && it.plugins.hasPlugin("com.android.application") }.forEach { app ->
+            val patterns = runCatching {
+                val android = app.extensions.findByName("android") ?: return@runCatching null
+                val resources = android.javaClass.methods.first { it.name == "getAndroidResources" && it.parameterCount == 0 }
+                    .invoke(android)
+                @Suppress("UNCHECKED_CAST")
+                resources!!.javaClass.methods.first { it.name == "getIgnoreAssetsPatterns" && it.parameterCount == 0 }
+                    .invoke(resources) as Collection<String>
+            }.getOrNull() ?: return@forEach
+            if (ignoreAssetsPatternsKeepingUnderscoreDirectories(patterns) != null) {
+                project.logger.warn(androidApplicationIgnoreAssetsWarning(app.path, project.path))
+            }
+        }
+    }
+}
+
+/** The line an application module needs: AGP's default pattern without [ANDROID_UNDERSCORE_DIRECTORY_PATTERN]. */
+val ANDROID_IGNORE_ASSETS_PATTERN_KEEPING_UNDERSCORE_DIRECTORIES: String =
+    ANDROID_DEFAULT_IGNORE_ASSETS_PATTERN.split(':').filter { it != ANDROID_UNDERSCORE_DIRECTORY_PATTERN }.joinToString(":")
+
+/** What [warnAboutApplicationsDroppingUnderscoreDirectories] says about the application [appPath]. */
+fun androidApplicationIgnoreAssetsWarning(appPath: String, libraryPath: String): String =
+    "python: the Android application '$appPath' still ignores asset directories starting with `_` " +
+        "(\"$ANDROID_UNDERSCORE_DIRECTORY_PATTERN\" in ignoreAssetsPatterns, AGP's default). If it packages the Python " +
+        "payload of '$libraryPath', packages such as numpy (`_core`) will be missing from the APK. Add to its " +
+        "android { } block: androidResources { ignoreAssetsPattern = " +
+        "\"$ANDROID_IGNORE_ASSETS_PATTERN_KEEPING_UNDERSCORE_DIRECTORIES\" } (toolchain#166, #193)."
+
+/** The Android plugins whose module holds `android.sourceSets`: an application or a library of its own. */
+private val ANDROID_SOURCE_SET_PLUGIN_IDS = listOf("com.android.application", "com.android.library")
+
+/** AGP 9's layout for a Kotlin Multiplatform module with an Android target (toolchain#193). */
+const val ANDROID_KOTLIN_MULTIPLATFORM_LIBRARY_PLUGIN_ID = "com.android.kotlin.multiplatform.library"
+
+/** Every Android plugin this plugin attaches to. */
+private val ANDROID_PLUGIN_IDS = ANDROID_SOURCE_SET_PLUGIN_IDS + ANDROID_KOTLIN_MULTIPLATFORM_LIBRARY_PLUGIN_ID
+
+/**
+ * `androidComponents.onVariants { it.sources.<assets|jniLibs>?.addStaticSourceDirectory(directory) }`, reflectively
+ * for the same reason as [registerAndroidSourceDirectory]. A static source directory has to exist when it is added,
+ * so it is created here; the stage tasks fill it. `sources.assets` is null while the module's
+ * `androidResources.enable` is false, which is this Android plugin's default: [keepUnderscoreAssetDirectories]
+ * turns it on, and the warning below is what is left if that did not happen.
+ */
+private fun registerAndroidVariantSourceDirectories(project: Project, directories: List<Triple<String, File, String>>) {
+    val components = project.extensions.findByName("androidComponents") ?: run {
+        project.logger.warn(
+            "the Android Kotlin Multiplatform library plugin is applied but there is no `androidComponents` " +
+                "extension; ${directories.joinToString("; ") { it.third }}.",
+        )
+        return
+    }
+    runCatching {
+        val selector = components.javaClass.methods.first { it.name == "selector" && it.parameterCount == 0 }.invoke(components)
+        val all = selector!!.javaClass.methods.first { it.name == "all" && it.parameterCount == 0 }.invoke(selector)
+        val onVariants = components.javaClass.methods.first {
+            it.name == "onVariants" && it.parameterCount == 2 && it.parameterTypes[1] == org.gradle.api.Action::class.java
+        }
+        onVariants.invoke(
+            components, all,
+            object : org.gradle.api.Action<Any> {
+                override fun execute(variant: Any) {
+                    for ((accessor, directory, consequence) in directories) {
+                        runCatching {
+                            val sources = variant.javaClass.methods.first { it.name == "getSources" && it.parameterCount == 0 }
+                                .invoke(variant)
+                            val sourceDirectories = sources!!.javaClass.methods
+                                .first { it.name == accessor && it.parameterCount == 0 }.invoke(sources)
+                                ?: error(
+                                    "the variant has no ${accessor.removePrefix("get").replaceFirstChar(Char::lowercase)} " +
+                                        "(set androidResources { enable = true } on the Android target)",
+                                )
+                            directory.mkdirs()
+                            sourceDirectories.javaClass.methods
+                                .first { it.name == "addStaticSourceDirectory" && it.parameterCount == 1 }
+                                .invoke(sourceDirectories, directory.absolutePath)
+                        }.onFailure { error ->
+                            project.logger.warn(
+                                "could not add '$directory' to the Android variant through $accessor " +
+                                    "(${error.cause?.message ?: error.message}); $consequence.",
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }.onFailure { error ->
+        project.logger.warn(
+            "could not register an Android variant callback (${error.message}); " +
+                "${directories.joinToString("; ") { it.third }}.",
+        )
+    }
 }
 
 /**
@@ -834,7 +956,7 @@ private fun attachStagingToPackaging(
 private fun attachDevAgentInternetPermission(project: Project, agentBuildType: () -> String?) {
     val consequence = "the debug APK gets no android.permission.INTERNET, so python-multiplatform's dev agent " +
         "cannot listen (declare the permission in the app's debug manifest)"
-    listOf("com.android.application", "com.android.library").forEach { pluginId ->
+    ANDROID_PLUGIN_IDS.forEach { pluginId ->
         project.plugins.withId(pluginId) {
             val components = project.extensions.findByName("androidComponents") ?: run {
                 project.logger.warn("an Android plugin is applied but there is no `androidComponents` extension; $consequence.")
@@ -891,7 +1013,7 @@ fun ignoreAssetsPatternsKeepingUnderscoreDirectories(patterns: Collection<String
 private fun keepUnderscoreAssetDirectories(project: Project) {
     val consequence = "Python packages with a directory starting with `_` (numpy's `_core`) are missing from the APK; " +
         "remove \"$ANDROID_UNDERSCORE_DIRECTORY_PATTERN\" from android { androidResources { ignoreAssetsPatterns } } yourself"
-    listOf("com.android.application", "com.android.library").forEach { pluginId ->
+    ANDROID_PLUGIN_IDS.forEach { pluginId ->
         project.plugins.withId(pluginId) {
             val components = project.extensions.findByName("androidComponents") ?: run {
                 project.logger.warn("an Android plugin is applied but there is no `androidComponents` extension; $consequence.")
@@ -919,6 +1041,7 @@ private fun removeUnderscoreDirectoryPattern(project: Project, android: Any, con
     runCatching {
         val resources = android.javaClass.methods.first { it.name == "getAndroidResources" && it.parameterCount == 0 }
             .invoke(android)
+        enableAndroidResourcesOfAKotlinMultiplatformLibrary(project, resources!!)
         @Suppress("UNCHECKED_CAST")
         val patterns = resources!!.javaClass.methods.first { it.name == "getIgnoreAssetsPatterns" && it.parameterCount == 0 }
             .invoke(resources) as MutableCollection<String>
@@ -934,12 +1057,35 @@ private fun removeUnderscoreDirectoryPattern(project: Project, android: Any, con
     }
 }
 
+/**
+ * toolchain#193: assets are part of a Kotlin Multiplatform library's Android resources, which that plugin leaves
+ * off by default, and the staged Python payload is assets. Turned on with one line logged, because the
+ * alternative is an APK without Python. Other Android plugins have no such switch to turn.
+ */
+private fun enableAndroidResourcesOfAKotlinMultiplatformLibrary(project: Project, resources: Any) {
+    if (!project.plugins.hasPlugin(ANDROID_KOTLIN_MULTIPLATFORM_LIBRARY_PLUGIN_ID)) return
+    val getEnable = resources.javaClass.methods.firstOrNull { it.name == "getEnable" && it.parameterCount == 0 } ?: return
+    if (getEnable.invoke(resources) == true) return
+    resources.javaClass.methods.first { it.name == "setEnable" && it.parameterCount == 1 }.invoke(resources, true)
+    project.logger.lifecycle(
+        "python: set androidResources.enable = true on the Android target, which the staged Python payload " +
+            "(assets) needs to reach the APK (toolchain#193).",
+    )
+}
+
 /** The per-variant half of [attachDevAgentInternetPermission]; see there. */
 private fun Project.devAgentManifestAdder(agentBuildType: () -> String?, consequence: String): (Any) -> Unit = { variant ->
     runCatching {
         val buildType = variant.javaClass.methods.first { it.name == "getBuildType" && it.parameterCount == 0 }
             .invoke(variant) as String?
         val wanted = agentBuildType() ?: return@runCatching
+        // A Kotlin Multiplatform library's one variant has no build type (toolchain#193): it follows the active
+        // Python build type alone. That plugin merges no manifest but its main one, so the permission is written
+        // into the library's merged manifest, which the application that depends on the module merges.
+        if (buildType == null) {
+            transformMergedManifestForDevAgent(variant)
+            return@runCatching
+        }
         if (buildType != wanted) return@runCatching
         val sources = variant.javaClass.methods.first { it.name == "getSources" && it.parameterCount == 0 }
             .invoke(variant)
@@ -951,6 +1097,33 @@ private fun Project.devAgentManifestAdder(agentBuildType: () -> String?, consequ
     }.onFailure { error ->
         logger.warn("could not add the dev-agent manifest to an Android variant (${error.message}); $consequence.")
     }
+}
+
+/**
+ * `variant.artifacts.use(task).wiredWithFiles(in, out).toTransform(SingleArtifact.MERGED_MANIFEST)`, reflectively
+ * (AGP is not on this plugin's compile classpath; its classes are loaded through the variant's own class loader).
+ */
+private fun Project.transformMergedManifestForDevAgent(variant: Any) {
+    val task = tasks.register(
+        org.thisisthepy.python.multiplatform.toolchain.devagent.ADD_DEV_AGENT_INTERNET_PERMISSION_TASK,
+        org.thisisthepy.python.multiplatform.toolchain.devagent.AddDevAgentInternetPermissionTask::class.java,
+    ) {
+        group = PythonPlugin.TASK_GROUP
+        description = "Declares android.permission.INTERNET in the Android library's merged manifest, for the dev agent"
+    }
+    val artifacts = variant.javaClass.methods.first { it.name == "getArtifacts" && it.parameterCount == 0 }.invoke(variant)
+    val use = artifacts!!.javaClass.methods.first {
+        it.name == "use" && it.parameterCount == 1 && it.parameterTypes[0] == TaskProvider::class.java
+    }.invoke(artifacts, task)
+    val input: (org.thisisthepy.python.multiplatform.toolchain.devagent.AddDevAgentInternetPermissionTask) ->
+    org.gradle.api.file.RegularFileProperty = { it.mergedManifest }
+    val output: (org.thisisthepy.python.multiplatform.toolchain.devagent.AddDevAgentInternetPermissionTask) ->
+    org.gradle.api.file.RegularFileProperty = { it.updatedManifest }
+    val wired = use!!.javaClass.methods.first { it.name == "wiredWithFiles" && it.parameterCount == 2 }
+        .invoke(use, input, output)
+    val mergedManifest = variant.javaClass.classLoader
+        .loadClass("com.android.build.api.artifact.SingleArtifact\$MERGED_MANIFEST").getField("INSTANCE").get(null)
+    wired!!.javaClass.methods.first { it.name == "toTransform" && it.parameterCount == 1 }.invoke(wired, mergedManifest)
 }
 
 /**

@@ -64,6 +64,9 @@ dependencies {
     // Same version as `usage-example` (`gradle/libs.versions.toml` `agp`); never on the plugin's
     // own runtime classpath.
     testImplementation("com.android.tools.build:gradle:${libs.versions.agp.get()}")
+    // Test-only as well: AGP 9's `com.android.kotlin.multiplatform.library` (toolchain#193) needs a Kotlin Gradle
+    // plugin newer than the one this plugin compiles against, as any consumer on AGP 9 has. `usage-example`'s.
+    testImplementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
 }
 
 gradlePlugin {
@@ -161,7 +164,11 @@ tasks.register<Zip>("centralBundle") {
     group = "publishing"
     description = "Zips build/staging-deploy into the bundle the Sonatype Central Portal accepts."
     dependsOn("publishAllPublicationsToStagingRepository")
-    from(layout.buildDirectory.dir("staging-deploy")) { exclude("**/maven-metadata*") }
+    // Central requires .md5 and .sha1, and none for a signature (https://central.sonatype.org/publish/requirements/).
+    // Gradle writes more, and every file counts against the organisation's monthly limit.
+    from(layout.buildDirectory.dir("staging-deploy")) {
+        exclude("**/maven-metadata*", "**/*.sha256", "**/*.sha512", "**/*.asc.md5", "**/*.asc.sha1")
+    }
     archiveFileName.set("central-bundle-${project.version}.zip")
     destinationDirectory.set(layout.buildDirectory.dir("central"))
 }

@@ -1,5 +1,6 @@
 package org.thisisthepy.python.multiplatform.toolchain.typedpython
 
+import org.thisisthepy.python.multiplatform.toolchain.bundle.venvPythonVersion
 import org.thisisthepy.python.multiplatform.toolchain.deleteWithoutFollowingLinks
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ProjectLayout
@@ -32,8 +33,14 @@ const val DEFAULT_PYREFLY_VERSION = "1.3.2"
 const val DEFAULT_TYPEDPYTHON_MODE = "checked"
 val TYPEDPYTHON_MODES = listOf("checked", "compiled")
 
-/** The `typedpython` 0.1.0 wheel's own `Requires-Python`. The gate's venv is created for it. */
-const val TYPEDPYTHON_PYTHON_REQUEST = ">=3.13"
+/**
+ * The `typedpython` wheel's own `Requires-Python` (python-multiplatform #651: its extensions need CPython 3.14 or
+ * newer). The gate's venv is created for it.
+ */
+const val TYPEDPYTHON_PYTHON_REQUEST = ">=3.14"
+
+/** The oldest `(major, minor)` [TYPEDPYTHON_PYTHON_REQUEST] admits: a gate venv of an older Python is created again. */
+val TYPEDPYTHON_MIN_PYTHON = 3 to 14
 
 /** Project property naming a directory holding both wheels; overrides the gate artifact. */
 const val TYPEDPYTHON_WHEEL_DIR_PROPERTY = "typedpython.wheelDir"
@@ -320,7 +327,7 @@ fun typedpythonCheckedDirs(packageDir: File, metaDirs: List<File>, libDirs: List
 
 /** Creates [venv] through pypackpack's UV backend (AGENTS.md section 13) unless it exists. */
 private fun createTypedpythonVenv(venv: File, work: File) {
-    if (File(venv, "pyvenv.cfg").isFile) return
+    if (File(venv, "pyvenv.cfg").isFile && typedpythonVenvPythonFits(venv)) return
     val created = runBlocking {
         BackendInterface.create(BackendType.UV).createVirtualEnvironment(
             path = venv.path,
@@ -330,6 +337,16 @@ private fun createTypedpythonVenv(venv: File, work: File) {
         )
     }
     created.onFailure { throw GradleException("Could not create the typedpython venv at $venv: ${it.message}", it) }
+}
+
+/**
+ * Whether the gate venv's Python (its `pyvenv.cfg`) is one [TYPEDPYTHON_PYTHON_REQUEST] admits. A venv created for an
+ * older request (`>=3.13` before python-multiplatform #651) is not, and `uv venv --clear` creates it again.
+ */
+fun typedpythonVenvPythonFits(venv: File): Boolean {
+    val (major, minor) = venvPythonVersion(File(File(venv, "bin"), "python")) ?: return false
+    return major > TYPEDPYTHON_MIN_PYTHON.first ||
+        (major == TYPEDPYTHON_MIN_PYTHON.first && minor >= TYPEDPYTHON_MIN_PYTHON.second)
 }
 
 /** `uv venv` options for the gate: never the user's `pyproject.toml` project, and a fresh venv. */

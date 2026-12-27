@@ -79,7 +79,7 @@ Kotlin Multiplatform 옆에 플러그인을 적용하고 `pypackpack` 패키지�
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.application)
-    id("org.thisisthepy.python.multiplatform") version "1.0.0"
+    id("org.thisisthepy.python.multiplatform") version "1.0.1"
 }
 
 python {
@@ -99,6 +99,22 @@ python {
 > **iOS, 임시:** usage-example 의 Xcode 단계(`usage-example/src/iosMain/install-python-phase.sh`)는
 > python-multiplatform#90 이 published 플러그인으로 그 배선을 제공할 때까지 `Python.xcframework` 와 stdlib 을 위해
 > python-multiplatform 체크아웃을 가리키는 `PYTHON_MULTIPLATFORM_DIR` 가 필요합니다.
+
+> **AGP 9의 Android:** AGP 9는 Kotlin Multiplatform 플러그인과 `com.android.application`을 한 모듈에 함께
+> 적용하지 않습니다. 공유 모듈은 `com.android.kotlin.multiplatform.library`를 적용하고, 애플리케이션은 별도
+> 모듈(`usage-example/androidApp`)이 됩니다. 이 플러그인은 공유 모듈에만 적용합니다. Python 페이로드는 그
+> 라이브러리의 에셋이 되어 APK에 들어갑니다. 애플리케이션 모듈에는 한 줄이 필요합니다. 플러그인이 다른
+> 모듈에서 대신 써 줄 수 없고, 빠져 있으면 경고합니다.
+>
+> ```kotlin
+> android {
+>     androidResources { ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~" }
+> }
+> ```
+>
+> AGP 기본값에서 `<dir>_*`만 뺀 값입니다. 기본값은 `_`로 시작하는 Python 패키지 디렉터리(numpy의
+> `_core`)를 모두 떨어뜨립니다. 이 구조에서 dev agent의 `INTERNET` 권한은 활성 Python 빌드 타입을
+> 따릅니다. release APK는 `-Ppython.buildType=release`로 빌드하세요.
 
 타깃마다 번들을 따로 만들고 싶다면 플랫폼과 빌드 타입을 선언합니다.
 
