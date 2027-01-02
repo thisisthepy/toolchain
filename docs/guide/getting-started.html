@@ -28,13 +28,11 @@
 
 <section>
 <h2><span data-lang="en">1. Prerequisites</span><span data-lang="ko">1. 준비물</span></h2>
-<div class="table-wrap"><table><thead><tr><th><span data-lang="en">Need</span><span data-lang="ko">필요한 것</span></th><th><span data-lang="en">Why</span><span data-lang="ko">이유</span></th></tr></thead><tbody><tr><td><span data-lang="en">JDK 17+ and Gradle 8.9 (wrapper)</span><span data-lang="ko">JDK 17 이상, Gradle 8.9 (래퍼)</span></td><td><span data-lang="en">The build itself.</span><span data-lang="ko">빌드 자체.</span></td></tr><tr><td><span data-lang="en"><code>uv</code> on <code>PATH</code></span><span data-lang="ko"><code>PATH</code> 의 <code>uv</code></span></td><td><span data-lang="en">pypackpack installs dependencies with it.</span><span data-lang="ko">pypackpack 이 의존성 설치에 씁니다.</span></td></tr><tr><td><span data-lang="en"><code>packpack:1.0.0</code> in Maven Local</span><span data-lang="ko">Maven Local 의 <code>packpack:1.0.0</code></span></td><td><span data-lang="en">The plugin depends on pypackpack as a library.</span><span data-lang="ko">플러그인이 pypackpack 을 라이브러리로 씁니다.</span></td></tr><tr><td><span data-lang="en">Android SDK (<code>ANDROID_HOME</code>)</span><span data-lang="ko">Android SDK (<code>ANDROID_HOME</code>)</span></td><td><span data-lang="en">Only if your module has an Android target.</span><span data-lang="ko">모듈에 Android 타깃이 있을 때만.</span></td></tr></tbody></table></div>
-<pre><code class="language-shell"># in a pypackpack checkout
-./gradlew :packpack:publishToMavenLocal
-
-# in this repository
-./gradlew :toolchain:publishToMavenLocal</code></pre>
-<div class="note"><p data-lang="en">The plugin and its marker are distributed through Maven Central (with <code>mavenLocal()</code> as the fallback while pre-release). Put <code>mavenCentral()</code> in <code>pluginManagement.repositories</code> in your <code>settings.gradle.kts</code> (plus <code>mavenLocal()</code> for local builds).</p><p data-lang="ko">플러그인과 마커는 Maven Central 로 배포됩니다(출시 전에는 <code>mavenLocal()</code> 로 대체). <code>settings.gradle.kts</code> 의 <code>pluginManagement.repositories</code> 에 <code>mavenCentral()</code> 을 두세요(로컬 빌드를 쓸 때는 <code>mavenLocal()</code> 도 함께).</p></div>
+<div class="table-wrap"><table><thead><tr><th><span data-lang="en">Need</span><span data-lang="ko">필요한 것</span></th><th><span data-lang="en">Why</span><span data-lang="ko">이유</span></th></tr></thead><tbody><tr><td><span data-lang="en">JDK 17+ and Gradle (checked with JDK 21 and Gradle 9.5)</span><span data-lang="ko">JDK 17 이상과 Gradle (JDK 21, Gradle 9.5 로 확인)</span></td><td><span data-lang="en">The build itself.</span><span data-lang="ko">빌드 자체.</span></td></tr><tr><td><span data-lang="en"><code>uv</code> on <code>PATH</code></span><span data-lang="ko"><code>PATH</code> 의 <code>uv</code></span></td><td><span data-lang="en">pypackpack installs dependencies with it.</span><span data-lang="ko">pypackpack 이 의존성 설치에 씁니다.</span></td></tr><tr><td><span data-lang="en">Android SDK (<code>ANDROID_HOME</code>)</span><span data-lang="ko">Android SDK (<code>ANDROID_HOME</code>)</span></td><td><span data-lang="en">Only if your module has an Android target.</span><span data-lang="ko">모듈에 Android 타깃이 있을 때만.</span></td></tr></tbody></table></div>
+<pre><code class="language-kotlin">// settings.gradle.kts
+pluginManagement { repositories { mavenCentral(); google() } }
+dependencyResolutionManagement { repositories { mavenCentral(); google() } }</code></pre>
+<div class="note"><p data-lang="en">The plugin, its marker and pypackpack are on Maven Central. <code>google()</code> is for Android only.</p><p data-lang="ko">플러그인과 마커, pypackpack 은 Maven Central 에 있습니다. <code>google()</code> 은 Android 에만 필요합니다.</p></div>
 </section>
 
 <section>
@@ -51,7 +49,7 @@
 <h2><span data-lang="en">3. Apply the plugin</span><span data-lang="ko">3. 플러그인 적용</span></h2>
 <pre><code class="language-kotlin">plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.application)
+    alias(libs.plugins.android.kotlin.multiplatform.library)  // AGP 9
     id(&quot;org.thisisthepy.python.multiplatform&quot;) version &quot;1.0.1&quot;
 }
 
