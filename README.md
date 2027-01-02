@@ -8,7 +8,7 @@ English | [한국어](https://github.com/thisisthepy/toolchain/blob/develop/docs
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-0f9d76.svg)](https://github.com/thisisthepy/toolchain/blob/develop/LICENSE)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7f52ff.svg?logo=kotlin&logoColor=white)
-![Gradle](https://img.shields.io/badge/Gradle-8.9-02303a.svg?logo=gradle&logoColor=white)
+![Gradle](https://img.shields.io/badge/Gradle-9.5-02303a.svg?logo=gradle&logoColor=white)
 ![Targets](https://img.shields.io/badge/targets-Android%20%7C%20iOS%20%7C%20Desktop-0f9d76.svg)
 
 [Guide](https://thisisthepy.github.io/toolchain/index.html) · [Getting started](https://thisisthepy.github.io/toolchain/getting-started.html) · [Status](https://thisisthepy.github.io/toolchain/status.html) · [Ecosystem](https://thisisthepy.github.io/toolchain/ecosystem.html)
@@ -47,24 +47,13 @@ owns the Gradle vocabulary in between.
 
 ## 🚀 Quick start
 
-> `toolchain` is published to Maven Central (with its Gradle plugin marker, so add `mavenCentral()` to
-> `pluginManagement.repositories` in `settings.gradle.kts`). While pre-release, publish `pypackpack`'s
-> `packpack` artifact and this plugin to `mavenLocal()` first, and have `uv` on your `PATH`.
-
-```shell
-# in pypackpack:  ./gradlew :packpack:publishToMavenLocal
-./gradlew :toolchain:publishToMavenLocal
-```
+`toolchain` and `pypackpack` are on Maven Central since 1 January 2027, the plugin's marker too. Add `mavenCentral()` to
+`pluginManagement.repositories`, and have [`uv`](https://docs.astral.sh/uv/) on your `PATH`. `google()` is for Android only.
 
 ```kotlin
 // settings.gradle.kts
-pluginManagement {
-    repositories {
-        mavenCentral()
-        gradlePluginPortal()
-        mavenLocal() // while using an unreleased local build
-    }
-}
+pluginManagement { repositories { mavenCentral(); google() } }
+dependencyResolutionManagement { repositories { mavenCentral(); google() } }
 ```
 
 | Coordinates | What |
@@ -79,7 +68,7 @@ Apply the plugin next to Kotlin Multiplatform and point it at a `pypackpack` pac
 ```kotlin
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.application)
+    alias(libs.plugins.android.kotlin.multiplatform.library)  // AGP 9
     id("org.thisisthepy.python.multiplatform") version "1.0.1"
 }
 
@@ -96,6 +85,9 @@ python {
 ./gradlew -p usage-example packagePython             # install → bundle → zip (usage-example/ is its own build)
 ./gradlew -p usage-example stagePythonBundle         # stage python/ for android, ios and desktop
 ```
+
+> **Your Python is type-checked.** The build runs `typedpythonCheck` on your own modules before it bundles them, and a
+> function without annotations stops it: write `def hi(name: str) -> str:`. Installed packages are not checked.
 
 > **iOS, interim:** usage-example's Xcode phase (`usage-example/src/iosMain/install-python-phase.sh`) needs
 > `PYTHON_MULTIPLATFORM_DIR` pointing at a python-multiplatform checkout for `Python.xcframework` and the
