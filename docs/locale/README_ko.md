@@ -8,7 +8,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-0f9d76.svg)](https://github.com/thisisthepy/toolchain/blob/develop/LICENSE)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.1-7f52ff.svg?logo=kotlin&logoColor=white)
-![Gradle](https://img.shields.io/badge/Gradle-8.9-02303a.svg?logo=gradle&logoColor=white)
+![Gradle](https://img.shields.io/badge/Gradle-9.5-02303a.svg?logo=gradle&logoColor=white)
 ![Targets](https://img.shields.io/badge/targets-Android%20%7C%20iOS%20%7C%20Desktop-0f9d76.svg)
 
 [가이드](https://thisisthepy.github.io/toolchain/index.html) · [시작하기](https://thisisthepy.github.io/toolchain/getting-started.html) · [상태](https://thisisthepy.github.io/toolchain/status.html) · [생태계](https://thisisthepy.github.io/toolchain/ecosystem.html)
@@ -46,24 +46,13 @@ Python 을 내장한 Kotlin Multiplatform 앱에는 맞물려 돌아가야 하�
 
 ## 🚀 빠른 시작
 
-> `toolchain` 은 Gradle 플러그인 마커와 함께 Maven Central 에 배포됩니다(`settings.gradle.kts` 의
-> `pluginManagement.repositories` 에 `mavenCentral()` 을 두세요). 정식 출시 전에는 `pypackpack` 의
-> `packpack` 아티팩트와 이 플러그인을 먼저 `mavenLocal()` 에 배포하고, `PATH` 에 `uv` 가 있어야 합니다.
-
-```shell
-# pypackpack 에서:  ./gradlew :packpack:publishToMavenLocal
-./gradlew :toolchain:publishToMavenLocal
-```
+`toolchain` 과 `pypackpack` 은 2027년 1월 1일부터 플러그인 마커까지 Maven Central 에 있습니다. `pluginManagement.repositories` 에
+`mavenCentral()` 을 두고, `PATH` 에 [`uv`](https://docs.astral.sh/uv/) 가 있으면 됩니다. `google()` 은 Android 에만 필요합니다.
 
 ```kotlin
 // settings.gradle.kts
-pluginManagement {
-    repositories {
-        mavenCentral()
-        gradlePluginPortal()
-        mavenLocal() // 출시 전 로컬 빌드를 쓸 때
-    }
-}
+pluginManagement { repositories { mavenCentral(); google() } }
+dependencyResolutionManagement { repositories { mavenCentral(); google() } }
 ```
 
 | 좌표 | 무엇 |
@@ -78,7 +67,7 @@ Kotlin Multiplatform 옆에 플러그인을 적용하고 `pypackpack` 패키지�
 ```kotlin
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.application)
+    alias(libs.plugins.android.kotlin.multiplatform.library)  // AGP 9
     id("org.thisisthepy.python.multiplatform") version "1.0.1"
 }
 
@@ -95,6 +84,9 @@ python {
 ./gradlew -p usage-example packagePython             # 설치 → 번들 → zip (usage-example/ 은 별도 빌드)
 ./gradlew -p usage-example stagePythonBundle         # android, ios, desktop 용 python/ 스테이징
 ```
+
+> **Python 코드의 타입을 검사합니다.** 번들에 담기 전에 직접 쓴 모듈에 `typedpythonCheck` 를 돌리고, 타입 표기가 없는 함수가 있으면
+> 빌드가 멈춥니다. `def hi(name: str) -> str:` 처럼 쓰세요. 설치한 패키지는 검사하지 않습니다.
 
 > **iOS, 임시:** usage-example 의 Xcode 단계(`usage-example/src/iosMain/install-python-phase.sh`)는
 > python-multiplatform#90 이 published 플러그인으로 그 배선을 제공할 때까지 `Python.xcframework` 와 stdlib 을 위해
